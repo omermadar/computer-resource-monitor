@@ -152,3 +152,36 @@ def test_end_to_end_polling_overnight_persistence_disconnect_and_ws(tmp_path: Pa
         agent_state["online"] = True
         asyncio.run(app.state.poller.poll_once(comp_id))
         assert client.get(f"/api/computers/{comp_id}").json()["status"] == "connected"
+
+        # 6. Validation guards & malformed event timestamp handling.
+        blank_comp = client.post("/api/computers", json={"name": "   ", "host": "127.0.0.1", "port": 8001})
+        assert blank_comp.status_code == 422
+
+        bad_cores = client.put(f"/api/computers/{comp_id}", json={"core_thresholds": [80.0, 150.0]})
+        assert bad_cores.status_code == 422
+
+        bad_ts = client.get("/api/events?from_time=not-a-timestamp")
+        assert bad_ts.status_code == 422
+
+
+def test_offline_computer_reflects_added_process_rule(tmp_path: Path) -> None:
+    def offline_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Agent offline", request=request)
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(offline_handler))
+    app = create_app(settings=_make_settings(tmp_path), http_client=mock_client)
+
+    with TestClient(app) as client:
+        comp = client.post(
+            "/api/computers",
+            json={"name": "Offline Box", "host": "192.168.1.99", "port": 8001},
+        ).json()
+        cid = comp["id"]
+
+        added = client.post(
+            f"/api/computers/{cid}/processes",
+            json={"match_type": "name", "match_value": "worker.exe"},
+        )
+        assert added.status_code == 201
+        fetched = client.get(f"/api/computers/{cid}").json()
+        assert [p["match_value"] for p in fetched["monitored_processes"]] == ["worker.exe"]

@@ -1,17 +1,12 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ChevronDown,
-  ChevronRight,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { AlertTriangle, ArrowLeft, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import type { SparkPoint } from "../api/useLiveMetrics";
 import { AddProcessModal } from "../components/AddProcessModal";
+import { CoreGridSection } from "../components/CoreGridSection";
 import { EventTable } from "../components/EventTable";
+import { MonitoredProcessesSection } from "../components/MonitoredProcessesSection";
 import { Sparkline } from "../components/Sparkline";
 import { OsBadge, StatusBadge } from "../components/StatusBadge";
 import type {
@@ -49,7 +44,6 @@ export function ComputerDetailPage({
   const [ramThreshInput, setRamThreshInput] = useState("");
   const [coreInputs, setCoreInputs] = useState<string[]>([]);
   const [applyAllCore, setApplyAllCore] = useState("85");
-  const [expandedPids, setExpandedPids] = useState<Record<number, boolean>>({});
   const [procDrafts, setProcDrafts] = useState<
     Record<number, { cpu: string; ram: string }>
   >({});
@@ -59,6 +53,20 @@ export function ComputerDetailPage({
   const [savingMsg, setSavingMsg] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const timerId = window.setTimeout(fn, ms);
+    timersRef.current.push(timerId);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((t) => window.clearTimeout(t));
+      timersRef.current = [];
+    };
+  }, []);
 
   const loadScopedEvents = useCallback(async () => {
     if (!Number.isFinite(computerId)) return;
@@ -66,7 +74,7 @@ export function ComputerDetailPage({
       const res = await api.listEvents({ computer_id: computerId, limit: 20 });
       setEvents(res.items);
     } catch {
-      // ignore transient errors
+      // ignore transient event polling failures
     }
   }, [computerId]);
 
@@ -84,9 +92,15 @@ export function ComputerDetailPage({
         ? ""
         : String(computer.ram_threshold_percent)
     );
-    setCoreInputs(
-      computer.core_thresholds.map((v) => (v === null ? "" : String(v)))
-    );
+  }, [computer?.id, computer?.total_cpu_threshold, computer?.ram_threshold_percent]);
+
+  useEffect(() => {
+    if (!computer) return;
+    setCoreInputs(computer.core_thresholds.map((v) => (v === null ? "" : String(v))));
+  }, [computer?.id, computer?.core_thresholds.join(",")]);
+
+  useEffect(() => {
+    if (!computer) return;
     const nextDrafts: Record<number, { cpu: string; ram: string }> = {};
     for (const p of computer.monitored_processes) {
       nextDrafts[p.id] = {
@@ -97,10 +111,9 @@ export function ComputerDetailPage({
     setProcDrafts(nextDrafts);
   }, [
     computer?.id,
-    computer?.total_cpu_threshold,
-    computer?.ram_threshold_percent,
-    computer?.core_thresholds.length,
-    computer?.monitored_processes.length,
+    computer?.monitored_processes
+      .map((p) => `${p.id}:${p.cpu_threshold_percent}:${p.ram_threshold_mb}`)
+      .join(","),
   ]);
 
   if (!computer) {
@@ -116,22 +129,23 @@ export function ComputerDetailPage({
     );
   }
 
-  const flashSaved = (msg = "Saved", key?: string) => {
+  const flashSaved = (msg: string, key: string) => {
     setSavingMsg(msg);
-    window.setTimeout(() => setSavingMsg(null), 1800);
-    if (key) {
-      setSavedKey(key);
-      window.setTimeout(() => setSavedKey((curr) => (curr === key ? null : curr)), 1800);
-    }
+    setSavedKey(key);
+    scheduleTimeout(() => setSavingMsg(null), 1800);
+    scheduleTimeout(() => setSavedKey((curr) => (curr === key ? null : curr)), 1800);
   };
 
   const runSave = async (key: string, action: () => Promise<void>, msg: string) => {
     setSavingKey(key);
+    setErrorMsg(null);
     try {
       await action();
       onRefresh();
       await loadScopedEvents();
       flashSaved(msg, key);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save changes");
     } finally {
       setSavingKey((curr) => (curr === key ? null : curr));
     }
@@ -140,12 +154,13 @@ export function ComputerDetailPage({
   const handleSaveSystemThresholds = (key: string) =>
     runSave(
       key,
-      async () => {
-        await api.updateComputer(computer.id, {
-          total_cpu_threshold: parseOptionalNumber(cpuThreshInput),
-          ram_threshold_percent: parseOptionalNumber(ramThreshInput),
-        });
-      },
+      () =>
+        api
+          .updateComputer(computer.id, {
+            total_cpu_threshold: parseOptionalNumber(cpuThreshInput),
+            ram_threshold_percent: parseOptionalNumber(ramThreshInput),
+          })
+          .then(() => undefined),
       "Thresholds saved"
     );
 
@@ -177,29 +192,40 @@ export function ComputerDetailPage({
     if (!draft) return;
     return runSave(
       `proc-${proc.id}`,
-      async () => {
-        await api.updateMonitoredProcess(computer.id, proc.id, {
-          cpu_threshold_percent: parseOptionalNumber(draft.cpu),
-          ram_threshold_mb: parseOptionalNumber(draft.ram),
-        });
-      },
+      () =>
+        api
+          .updateMonitoredProcess(computer.id, proc.id, {
+            cpu_threshold_percent: parseOptionalNumber(draft.cpu),
+            ram_threshold_mb: parseOptionalNumber(draft.ram),
+          })
+          .then(() => undefined),
       `Updated ${proc.display_label}`
     );
   };
 
   const handleDeleteProcess = async (procId: number) => {
-    await api.deleteMonitoredProcess(computer.id, procId);
-    onRefresh();
-    loadScopedEvents();
+    setErrorMsg(null);
+    try {
+      await api.deleteMonitoredProcess(computer.id, procId);
+      onRefresh();
+      await loadScopedEvents();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to remove process");
+    }
   };
 
   const handleDeleteComputer = async () => {
     if (!window.confirm(`Remove "${computer.name}" and its event history?`)) {
       return;
     }
-    await api.deleteComputer(computer.id);
-    onRefresh();
-    navigate("/");
+    setErrorMsg(null);
+    try {
+      await api.deleteComputer(computer.id);
+      onRefresh();
+      navigate("/");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to remove computer");
+    }
   };
 
   const lm = computer.live_metrics;
@@ -250,6 +276,14 @@ export function ComputerDetailPage({
           <Trash2 size={14} /> Remove Computer
         </button>
       </div>
+
+      {errorMsg && (
+        <div className="alert-banner">
+          <div className="text-danger" style={{ fontSize: 13 }}>
+            {errorMsg}
+          </div>
+        </div>
+      )}
 
       {computer.status === "disconnected" && computer.last_error && (
         <div className="alert-banner">
@@ -381,303 +415,42 @@ export function ComputerDetailPage({
         </div>
       </div>
 
-      {/* Per-Logical-CPU Section */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="section-header">
-          <div>
-            <h2 className="section-title">Logical CPUs (Per-Core Utilization)</h2>
-            <div className="text-muted" style={{ fontSize: 12 }}>
-              Individual thresholds per core (clear input to disable)
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span className="text-muted" style={{ fontSize: 12 }}>
-              Set all cores:
-            </span>
-            <input
-              className="input input-inline"
-              type="number"
-              min={0}
-              max={100}
-              step="1"
-              value={applyAllCore}
-              onChange={(e) => setApplyAllCore(e.target.value)}
-            />
-            <button
-              className={`btn btn-sm ${savedKey === "apply-all" ? "btn-saved" : ""}`}
-              disabled={savingKey === "apply-all"}
-              onClick={handleApplyAllCores}
-            >
-              {savingKey === "apply-all"
-                ? "Applying..."
-                : savedKey === "apply-all"
-                  ? "Applied ✓"
-                  : "Apply to all"}
-            </button>
-            <button
-              className={`btn btn-primary btn-sm ${savedKey === "cores" ? "btn-saved" : ""}`}
-              disabled={savingKey === "cores"}
-              onClick={() => handleSaveCoreThresholds()}
-            >
-              {savingKey === "cores"
-                ? "Saving..."
-                : savedKey === "cores"
-                  ? "Saved ✓"
-                  : "Save Core Limits"}
-            </button>
-          </div>
-        </div>
+      <CoreGridSection
+        cpuPerCore={lm?.cpu_per_core ?? []}
+        coreThresholds={computer.core_thresholds}
+        coreInputs={coreInputs}
+        onCoreInputChange={(idx, val) => {
+          const copy = [...coreInputs];
+          copy[idx] = val;
+          setCoreInputs(copy);
+        }}
+        applyAllCore={applyAllCore}
+        onApplyAllCoreChange={setApplyAllCore}
+        savingKey={savingKey}
+        savedKey={savedKey}
+        onApplyAll={handleApplyAllCores}
+        onSaveCores={() => handleSaveCoreThresholds()}
+      />
 
-        {!lm || lm.cpu_per_core.length === 0 ? (
-          <div className="text-muted" style={{ fontSize: 13 }}>
-            Waiting for per-core metrics from agent...
-          </div>
-        ) : (
-          <div className="cores-grid">
-            {lm.cpu_per_core.map((val, idx) => {
-              const thresh = computer.core_thresholds[idx] ?? null;
-              const breached = thresh !== null && val > thresh;
-              return (
-                <div
-                  key={idx}
-                  className={`core-tile ${breached ? "breached" : ""}`}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "baseline",
-                      marginBottom: 6,
-                    }}
-                  >
-                    <span style={{ fontSize: 12, fontWeight: 600 }}>Core {idx}</span>
-                    <span className={`num ${breached ? "text-danger" : ""}`} style={{ fontSize: 15, fontWeight: 650 }}>
-                      {val.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="progress-track" style={{ marginBottom: 8 }}>
-                    <div
-                      className={`progress-fill ${breached ? "danger" : ""}`}
-                      style={{ width: `${Math.min(Math.max(val, 0), 100)}%` }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                    <span className="text-muted" style={{ fontSize: 11 }}>
-                      Limit %
-                    </span>
-                    <input
-                      className="input input-inline"
-                      style={{ width: 64, padding: "3px 6px" }}
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="1"
-                      value={coreInputs[idx] ?? ""}
-                      onChange={(e) => {
-                        const copy = [...coreInputs];
-                        copy[idx] = e.target.value;
-                        setCoreInputs(copy);
-                      }}
-                      placeholder="Off"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <MonitoredProcessesSection
+        processes={computer.monitored_processes}
+        procDrafts={procDrafts}
+        onDraftChange={(procId, field, value) =>
+          setProcDrafts((prev) => ({
+            ...prev,
+            [procId]: {
+              ...(prev[procId] ?? { cpu: "", ram: "" }),
+              [field]: value,
+            },
+          }))
+        }
+        savingKey={savingKey}
+        savedKey={savedKey}
+        onSaveProcess={handleSaveProcessThresholds}
+        onDeleteProcess={handleDeleteProcess}
+        onOpenAddModal={() => setShowAddProc(true)}
+      />
 
-      {/* Monitored Processes Table */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="section-header">
-          <div>
-            <h2 className="section-title">Monitored Processes</h2>
-            <div className="text-muted" style={{ fontSize: 12 }}>
-              Task-Manager CPU scale (0–100% total capacity). Click a row to expand individual PIDs.
-            </div>
-          </div>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => setShowAddProc(true)}
-          >
-            <Plus size={14} /> Add Process
-          </button>
-        </div>
-
-        {computer.monitored_processes.length === 0 ? (
-          <div className="empty-state">
-            No processes selected yet. Click <strong>Add Process</strong> to pick from running processes or enter an executable name.
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: 28 }} />
-                  <th>Process / Rule</th>
-                  <th>State</th>
-                  <th>CPU %</th>
-                  <th>RAM</th>
-                  <th>CPU Limit %</th>
-                  <th>RAM Limit MB</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {computer.monitored_processes.map((proc) => {
-                  const cpuBreached =
-                    proc.running &&
-                    proc.cpu_threshold_percent !== null &&
-                    proc.cpu_percent > proc.cpu_threshold_percent;
-                  const ramBreached =
-                    proc.running &&
-                    proc.ram_threshold_mb !== null &&
-                    proc.ram_mb > proc.ram_threshold_mb;
-                  const expanded = Boolean(expandedPids[proc.id]);
-                  const draft = procDrafts[proc.id] ?? { cpu: "", ram: "" };
-
-                  return (
-                    <Fragment key={proc.id}>
-                      <tr className={cpuBreached || ramBreached ? "row-breached" : ""}>
-                        <td>
-                          {proc.pids.length > 0 && (
-                            <button
-                              className="btn btn-sm"
-                              style={{ padding: 3 }}
-                              onClick={() =>
-                                setExpandedPids((prev) => ({
-                                  ...prev,
-                                  [proc.id]: !prev[proc.id],
-                                }))
-                              }
-                            >
-                              {expanded ? (
-                                <ChevronDown size={14} />
-                              ) : (
-                                <ChevronRight size={14} />
-                              )}
-                            </button>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{proc.display_label}</div>
-                          <div className="mono text-muted" style={{ fontSize: 11 }}>
-                            {proc.match_type}: {proc.match_value}
-                          </div>
-                        </td>
-                        <td>
-                          {proc.running ? (
-                            <span className="badge badge-ok">
-                              Running ({proc.instance_count})
-                            </span>
-                          ) : (
-                            <span className="badge badge-muted">Not Running</span>
-                          )}
-                        </td>
-                        <td className={`num ${cpuBreached ? "text-danger" : ""}`}>
-                          {proc.cpu_percent.toFixed(1)}%
-                        </td>
-                        <td className={`num ${ramBreached ? "text-danger" : ""}`}>
-                          {proc.ram_mb.toFixed(1)} MB{" "}
-                          <span className="text-muted">({proc.ram_percent.toFixed(1)}%)</span>
-                        </td>
-                        <td>
-                          <input
-                            className="input input-inline"
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.5"
-                            value={draft.cpu}
-                            onChange={(e) =>
-                              setProcDrafts((prev) => ({
-                                ...prev,
-                                [proc.id]: { ...draft, cpu: e.target.value },
-                              }))
-                            }
-                            placeholder="Off"
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="input input-inline"
-                            type="number"
-                            min={0}
-                            step="1"
-                            value={draft.ram}
-                            onChange={(e) =>
-                              setProcDrafts((prev) => ({
-                                ...prev,
-                                [proc.id]: { ...draft, ram: e.target.value },
-                              }))
-                            }
-                            placeholder="Off"
-                          />
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                            <button
-                              className={`btn btn-sm ${savedKey === `proc-${proc.id}` ? "btn-saved" : ""}`}
-                              disabled={savingKey === `proc-${proc.id}`}
-                              onClick={() => handleSaveProcessThresholds(proc)}
-                            >
-                              {savingKey === `proc-${proc.id}`
-                                ? "Saving..."
-                                : savedKey === `proc-${proc.id}`
-                                  ? "Saved ✓"
-                                  : "Save"}
-                            </button>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              onClick={() => handleDeleteProcess(proc.id)}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                      {expanded && proc.pids.length > 0 && (
-                        <tr>
-                          <td colSpan={8} style={{ background: "var(--bg)", padding: "8px 24px" }}>
-                            <div className="text-muted" style={{ fontSize: 11, marginBottom: 6 }}>
-                              Instance PID Breakdown ({proc.pids.length})
-                            </div>
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>PID</th>
-                                  <th>CPU %</th>
-                                  <th>RAM</th>
-                                  <th>Executable / Command</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {proc.pids.map((pidInfo) => (
-                                  <tr key={pidInfo.pid}>
-                                    <td className="mono">{pidInfo.pid}</td>
-                                    <td className="num">{pidInfo.cpu_percent.toFixed(1)}%</td>
-                                    <td className="num">{pidInfo.ram_mb.toFixed(1)} MB</td>
-                                    <td className="mono text-muted" style={{ fontSize: 11 }}>
-                                      {pidInfo.cmdline || pidInfo.exe || pidInfo.name}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Scoped Event History */}
       <div className="card">
         <div className="section-header">
           <h2 className="section-title">Recent Anomaly History ({computer.name})</h2>

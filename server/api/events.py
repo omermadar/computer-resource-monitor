@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from server.models import AnomalyStatus, AnomalyType, EventListResponse
 
@@ -22,14 +22,20 @@ def list_events(
     offset: int = Query(default=0, ge=0),
 ) -> EventListResponse:
     """Query persisted anomaly episodes filtered by computer, process, type, status, or ISO time window."""
-    total, items = request.app.state.repo.list_events(
-        computer_id=computer_id,
-        process_name=process_name,
-        anomaly_type=anomaly_type,
-        status=status,
-        from_time=from_time,
-        to_time=to_time,
-        limit=limit,
-        offset=offset,
-    )
+    try:
+        total, items = request.app.state.repo.list_events(
+            computer_id=computer_id,
+            process_name=process_name,
+            anomaly_type=anomaly_type,
+            status=status,
+            from_time=from_time,
+            to_time=to_time,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid ISO-8601 timestamp for from_time or to_time.",
+        ) from exc
     return EventListResponse(total=total, items=items)

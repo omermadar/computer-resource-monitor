@@ -65,6 +65,13 @@ def test_repository_crud_and_event_filtering(tmp_path: Path) -> None:
         )
         assert total == 1 and by_time[0].anomaly_type == "total_ram"
 
+        # Trailing 'Z' ISO timestamps (sent by JS browsers) normalize cleanly to UTC.
+        total_z, by_z = repo.list_events(
+            from_time="2026-12-16T02:00:00.000Z",
+            to_time="2026-12-16T04:00:00.000Z",
+        )
+        assert total_z == 1 and by_z[0].anomaly_type == "total_ram"
+
         # Renaming computer updates denormalized event computer_name, deleting cascades.
         repo.update_computer(c1.id, ComputerUpdate(name="win-laptop"))
         _, renamed = repo.list_events(computer_id=c1.id)

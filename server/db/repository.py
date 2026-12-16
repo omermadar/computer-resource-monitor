@@ -22,6 +22,19 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def normalize_iso_utc(raw: str) -> str:
+    """Parse any ISO-8601 timestamp (including trailing 'Z') into canonical UTC ISO string."""
+    parsed = datetime.fromisoformat(raw.strip())
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+_ALLOWED_PROCESS_UPDATE_FIELDS = frozenset(
+    {"display_label", "cpu_threshold_percent", "ram_threshold_mb"}
+)
+
+
 @dataclass
 class ComputerRecord:
     id: int
@@ -136,7 +149,8 @@ class Repository:
             row = conn.execute(
                 "SELECT * FROM computers WHERE id = ?", (cur.lastrowid,)
             ).fetchone()
-            assert row is not None
+            if row is None:
+                raise RuntimeError("Inserted computer row could not be retrieved")
             return _row_to_computer(row)
 
     def get_computer(self, computer_id: int) -> ComputerRecord | None:
@@ -198,6 +212,8 @@ class Repository:
             core_thresholds.extend(
                 [default_core_threshold] * (logical_cpu_count - len(core_thresholds))
             )
+        elif len(core_thresholds) > logical_cpu_count > 0:
+            core_thresholds = core_thresholds[:logical_cpu_count]
 
         with self.db.connection() as conn:
             conn.execute(
@@ -251,7 +267,8 @@ class Repository:
             row = conn.execute(
                 "SELECT * FROM monitored_processes WHERE id = ?", (cur.lastrowid,)
             ).fetchone()
-            assert row is not None
+            if row is None:
+                raise RuntimeError("Inserted process row could not be retrieved")
             return _row_to_process(row)
 
     def list_processes(self, computer_id: int) -> list[MonitoredProcessRecord]:
@@ -265,7 +282,12 @@ class Repository:
     def update_process(
         self, computer_id: int, proc_id: int, patch: MonitoredProcessUpdate
     ) -> MonitoredProcessRecord | None:
-        fields = patch.model_dump(exclude_unset=True)
+        raw_fields = patch.model_dump(exclude_unset=True)
+        fields = {
+            k: (v.strip() if isinstance(v, str) else v)
+            for k, v in raw_fields.items()
+            if k in _ALLOWED_PROCESS_UPDATE_FIELDS
+        }
         if not fields:
             with self.db.connection() as conn:
                 row = conn.execute(
@@ -423,10 +445,10 @@ class Repository:
             params.append(status)
         if from_time:
             clauses.append("started_at >= ?")
-            params.append(from_time)
+            params.append(normalize_iso_utc(from_time))
         if to_time:
             clauses.append("started_at <= ?")
-            params.append(to_time)
+            params.append(normalize_iso_utc(to_time))
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.db.connection() as conn:

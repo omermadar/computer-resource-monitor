@@ -3,6 +3,7 @@ import type { ComputerView } from "../types/monitor";
 import { api } from "./client";
 
 export interface SparkPoint {
+  timestamp: string;
   cpu: number;
   ram: number;
 }
@@ -23,7 +24,12 @@ export function useLiveMetrics() {
       for (const comp of items) {
         if (!comp.live_metrics) continue;
         const series = next[comp.id] ?? [];
+        const ts = comp.live_metrics.timestamp;
+        if (series.length > 0 && series[series.length - 1].timestamp === ts) {
+          continue;
+        }
         const point: SparkPoint = {
+          timestamp: ts,
           cpu: comp.live_metrics.cpu_total_percent,
           ram: comp.live_metrics.ram_percent,
         };
@@ -80,6 +86,11 @@ export function useLiveMetrics() {
           } else if (msg.type === "computer_deleted") {
             const removedId = Number(msg.computer_id);
             setComputers((prev) => prev.filter((c) => c.id !== removedId));
+            setHistory((prev) => {
+              if (!(removedId in prev)) return prev;
+              const { [removedId]: _removed, ...rest } = prev;
+              return rest;
+            });
           }
         } catch {
           // ignore malformed frames

@@ -7,6 +7,7 @@ import sqlite3
 from fastapi import APIRouter, HTTPException, Request, status
 import httpx
 
+from server.db.repository import MonitoredProcessRecord
 from server.models import (
     AvailableProcess,
     ComputerCreate,
@@ -18,6 +19,18 @@ from server.models import (
 )
 
 router = APIRouter(prefix="/api/computers", tags=["computers"])
+
+
+def _fallback_process_view(proc: MonitoredProcessRecord) -> MonitoredProcessView:
+    return MonitoredProcessView(
+        id=proc.id,
+        computer_id=proc.computer_id,
+        match_type=proc.match_type,  # type: ignore[arg-type]
+        match_value=proc.match_value,
+        display_label=proc.display_label,
+        cpu_threshold_percent=proc.cpu_threshold_percent,
+        ram_threshold_mb=proc.ram_threshold_mb,
+    )
 
 
 @router.get("", response_model=list[ComputerView])
@@ -40,7 +53,8 @@ async def create_computer(payload: ComputerCreate, request: Request) -> Computer
         ) from exc
     await poller.add_or_restart_computer(comp.id)
     view = await poller.poll_once(comp.id)
-    assert view is not None
+    if view is None:
+        raise HTTPException(status_code=500, detail="Failed to initialize computer state")
     return view
 
 
@@ -70,7 +84,8 @@ async def update_computer(
             detail=f"Computer '{payload.name}' already exists.",
         ) from exc
 
-    assert updated is not None
+    if updated is None:
+        raise HTTPException(status_code=500, detail="Failed to update computer")
     endpoint_changed = (
         existing.host != updated.host
         or existing.port != updated.port
@@ -80,7 +95,8 @@ async def update_computer(
         await poller.add_or_restart_computer(computer_id)
 
     view = await poller.poll_once(computer_id)
-    assert view is not None
+    if view is None:
+        raise HTTPException(status_code=500, detail="Failed to refresh computer state")
     return view
 
 
@@ -134,15 +150,7 @@ async def add_monitored_process(
             if item.id == proc.id:
                 return item
 
-    return MonitoredProcessView(
-        id=proc.id,
-        computer_id=proc.computer_id,
-        match_type=proc.match_type,  # type: ignore[arg-type]
-        match_value=proc.match_value,
-        display_label=proc.display_label,
-        cpu_threshold_percent=proc.cpu_threshold_percent,
-        ram_threshold_mb=proc.ram_threshold_mb,
-    )
+    return _fallback_process_view(proc)
 
 
 @router.put("/{computer_id}/processes/{proc_id}", response_model=MonitoredProcessView)
@@ -161,15 +169,7 @@ async def update_monitored_process(
             if item.id == proc_id:
                 return item
 
-    return MonitoredProcessView(
-        id=updated.id,
-        computer_id=updated.computer_id,
-        match_type=updated.match_type,  # type: ignore[arg-type]
-        match_value=updated.match_value,
-        display_label=updated.display_label,
-        cpu_threshold_percent=updated.cpu_threshold_percent,
-        ram_threshold_mb=updated.ram_threshold_mb,
-    )
+    return _fallback_process_view(updated)
 
 
 @router.delete("/{computer_id}/processes/{proc_id}", status_code=status.HTTP_204_NO_CONTENT)

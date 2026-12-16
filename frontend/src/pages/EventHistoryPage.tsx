@@ -27,9 +27,11 @@ export function EventHistoryPage({ computers }: { computers: ComputerView[] }) {
   const [events, setEvents] = useState<AnomalyEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.listEvents({
         computer_id: computerId ? Number(computerId) : undefined,
@@ -41,15 +43,29 @@ export function EventHistoryPage({ computers }: { computers: ComputerView[] }) {
         limit,
         offset,
       });
-      setEvents(res.items);
-      setTotal(res.total);
+      return res;
     } finally {
       setLoading(false);
     }
   }, [computerId, processName, anomalyType, status, fromTime, toTime, offset]);
 
   useEffect(() => {
-    loadEvents();
+    let cancelled = false;
+    loadEvents()
+      .then((res) => {
+        if (!cancelled) {
+          setEvents(res.items);
+          setTotal(res.total);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load events");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [loadEvents]);
 
   const handleReset = () => {
@@ -75,7 +91,20 @@ export function EventHistoryPage({ computers }: { computers: ComputerView[] }) {
           <button className="btn btn-sm" onClick={handleReset}>
             Reset Filters
           </button>
-          <button className="btn btn-primary btn-sm" onClick={loadEvents} disabled={loading}>
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              loadEvents()
+                .then((res) => {
+                  setEvents(res.items);
+                  setTotal(res.total);
+                })
+                .catch((err) =>
+                  setError(err instanceof Error ? err.message : "Failed to load events")
+                );
+            }}
+            disabled={loading}
+          >
             <RefreshCw size={14} /> Refresh
           </button>
         </div>
@@ -176,6 +205,12 @@ export function EventHistoryPage({ computers }: { computers: ComputerView[] }) {
             />
           </div>
         </div>
+
+        {error && (
+          <div className="text-danger" style={{ fontSize: 13, marginBottom: 12 }}>
+            {error}
+          </div>
+        )}
 
         <EventTable events={events} />
 
