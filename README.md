@@ -6,6 +6,18 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [docs/design_diagrams.md](docs/design_di
 
 ---
 
+## Deliverables & Documentation
+
+| Deliverable | Where to Open | Notes |
+| :--- | :--- | :--- |
+| **Visual Design Report (Deliverables 4 & 5)** | [`docs/design_documentation.html`](docs/design_documentation.html) | **1-click standalone HTML** (offline-safe, zero CDN dependencies) with Module, UML Class, UML Sequence diagrams & architecture decisions; printable to PDF. |
+| **Architecture Decisions (Deliverable 5)** | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Concise topology, GIL/scalability, SQLite, and edge-case rationale. |
+| **Mermaid Diagram Source** | [`docs/design_diagrams.md`](docs/design_diagrams.md) | Editable Mermaid text versions synced with code. |
+| **AI Interactions (Deliverable 6)** | [`docs/ai_interactions/`](docs/ai_interactions/) | Exported AI development chat logs. |
+| **Create Submission ZIP** | `./scripts/package_zip.sh` | Builds a clean Google-Drive-ready ZIP (excludes `.venv/`, `node_modules/`, `data/`, `.git/`). |
+
+---
+
 ## Prerequisites
 
 | Mode | OS | Required | Optional (Linux Container Demo Only) |

@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Design & Architecture Documentation — Computer Resource Monitoring System</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --paper: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --green: #15803d;
+      --green-soft: #f0fdf4;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      backdrop-filter: blur(6px);
+    }
+    .topbar-title { font-weight: 700; font-size: 14px; color: var(--ink); }
+    .topbar-nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+    .topbar-nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    .topbar-nav a:hover { color: var(--accent); background: var(--accent-soft); }
+
+    .container {
+      max-width: 1180px;
+      margin: 24px auto 48px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 26px 28px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+    h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h3 { margin: 0 0 6px; font-size: 15px; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .badge.blue { background: var(--accent-soft); color: var(--accent); border-color: #bfdbfe; }
+    .badge.green { background: var(--green-soft); color: var(--green); border-color: #bbf7d0; }
+
+    .diagram-wrap {
+      margin-top: 16px;
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      background: #fcfdff;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    .diagram-wrap svg {
+      display: block;
+      width: 100%;
+      min-width: 820px;
+      height: auto;
+    }
+
+    .legend {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: top;
+    }
+    th {
+      background: #f8fafc;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    .semantics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .sem-box {
+      border: 1px solid var(--border-light);
+      border-radius: 9px;
+      padding: 14px 16px;
+      background: #f8fafc;
+    }
+    .sem-box p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+    @media print {
+      body { background: #fff; }
+      .topbar { display: none; }
+      .container { margin: 0; max-width: 100%; padding: 0; }
+      .card { box-shadow: none; break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">Computer Resource Monitoring System — Deliverables 4 &amp; 5</div>
+    <nav class="topbar-nav">
+      <a href="#module">Module Diagram</a>
+      <a href="#class">UML Class Diagram</a>
+      <a href="#sequence">UML Sequence Diagram</a>
+      <a href="#decisions">Architecture Decisions</a>
+      <a href="#semantics">Core Semantics</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="card">
+      <h1>Design &amp; Architecture Documentation</h1>
+      <p class="subtitle">
+        Cross-platform (Windows &amp; Linux) multi-computer resource monitoring system with real-time Task-Manager telemetry,
+        edge-triggered anomaly detection, and always-on SQLite event history.
+      </p>
+      <div class="badges">
+        <span class="badge blue">3-Tier Pull Architecture</span>
+        <span class="badge">Python 3.11+ · FastAPI · httpx · psutil</span>
+        <span class="badge">SQLite WAL Persistence</span>
+        <span class="badge">React 18 · TypeScript · WebSocket</span>
+        <span class="badge green">11/11 Automated Tests · Live Linux + Windows Verified</span>
+      </div>
+    </section>
+
+    <!-- 1. Module Diagram -->
+    <section class="card" id="module">
+      <h2>1. Module Diagram <span class="badge blue">Deliverable 4a</span></h2>
+      <p class="subtitle">System components, runtime boundaries, and exact file-to-protocol relationships.</p>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 1120 530" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+          <defs>
+            <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+              <path d="M0,0 L9,4.5 L0,9 Z" fill="#1d4ed8"/>
+            </marker>
+            <marker id="arrow-dark" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+              <path d="M0,0 L9,4.5 L0,9 Z" fill="#334155"/>
+            </marker>
+            <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+              <path d="M0,0 L9,4.5 L0,9 Z" fill="#15803d"/>
+            </marker>
+          </defs>
+
+          <!-- Tier 1: Web Dashboard -->
+          <rect x="20" y="30" width="270" height="470" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+          <text x="155" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Tier 1: Web Dashboard</text>
+          <text x="155" y="76" text-anchor="middle" font-size="11.5" fill="#475569">frontend/src/ (React + TypeScript)</text>
+
+          <rect x="40" y="96" width="230" height="120" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="155" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UI Pages (pages/)</text>
+          <text x="54" y="140" font-size="11.5" fill="#334155">• OverviewPage.tsx</text>
+          <text x="54" y="160" font-size="11.5" fill="#334155">• ComputerDetailPage.tsx</text>
+          <text x="54" y="180" font-size="11.5" fill="#334155">• EventHistoryPage.tsx</text>
+          <text x="54" y="200" font-size="11.5" fill="#64748b">Browser SPA (localhost:5173)</text>
+
+          <rect x="40" y="236" width="230" height="130" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="155" y="258" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Reusable Components</text>
+          <text x="54" y="280" font-size="11.5" fill="#334155">• CoreGridSection.tsx</text>
+          <text x="54" y="299" font-size="11.5" fill="#334155">• MonitoredProcessesSection.tsx</text>
+          <text x="54" y="318" font-size="11.5" fill="#334155">• AddComputerModal / AddProcessModal</text>
+          <text x="54" y="337" font-size="11.5" fill="#334155">• Sparkline / MetricBar / EventTable</text>
+
+          <rect x="40" y="386" width="230" height="94" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="155" y="408" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Client Transport (api/)</text>
+          <text x="54" y="430" font-size="11.5" fill="#334155">• client.ts (REST CRUD &amp; Events)</text>
+          <text x="54" y="450" font-size="11.5" fill="#334155">• useLiveMetrics.ts (WS + Spark buffer)</text>
+
+          <line x1="155" y1="216" x2="155" y2="236" stroke="#64748b" stroke-width="1.3"/>
+          <line x1="155" y1="366" x2="155" y2="386" stroke="#64748b" stroke-width="1.3"/>
+
+          <!-- Tier 2: Central Server -->
+          <rect x="370" y="30" width="400" height="470" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+          <text x="570" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Tier 2: Central Server (Always-On)</text>
+          <text x="570" y="76" text-anchor="middle" font-size="11.5" fill="#475569">server/ (FastAPI + asyncio · :8000)</text>
+
+          <rect x="392" y="96" width="170" height="106" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="477" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">HTTP &amp; WS API (api/)</text>
+          <text x="404" y="140" font-size="11.5" fill="#334155">• computers.py (CRUD)</text>
+          <text x="404" y="159" font-size="11.5" fill="#334155">• events.py (/api/events)</text>
+          <text x="404" y="178" font-size="11.5" fill="#334155">• ws.py (/ws/live)</text>
+          <text x="404" y="195" font-size="11" fill="#64748b">+ models.py (Pydantic v2)</text>
+
+          <rect x="580" y="96" width="170" height="106" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="665" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">ConnectionManager</text>
+          <text x="592" y="140" font-size="11.5" fill="#334155">services/ws_manager.py</text>
+          <text x="592" y="160" font-size="11" fill="#475569">Pushes snapshots &amp; live</text>
+          <text x="592" y="176" font-size="11" fill="#475569">updates to all open UIs</text>
+
+          <rect x="392" y="224" width="358" height="114" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="571" y="246" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Telemetry &amp; Alerting Pipeline (services/)</text>
+          <text x="408" y="268" font-size="11.5" fill="#334155">• PollerService (poller.py): 1 async task/host + asyncio.Lock</text>
+          <text x="408" y="288" font-size="11.5" fill="#334155">• process_matcher.py: OS-aware matching &amp; O(P) PID sum</text>
+          <text x="408" y="308" font-size="11.5" fill="#334155">• AnomalyDetector (anomaly_detector.py): edge episodes</text>
+          <text x="408" y="326" font-size="11" fill="#64748b">Tracks breach start, peak value, and recovery</text>
+
+          <rect x="392" y="358" width="176" height="122" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="480" y="380" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Persistence (db/)</text>
+          <text x="404" y="402" font-size="11.5" fill="#334155">• repository.py</text>
+          <text x="404" y="421" font-size="11.5" fill="#334155">• database.py</text>
+          <text x="404" y="440" font-size="11" fill="#475569">WAL mode, UTC filters,</text>
+          <text x="404" y="456" font-size="11" fill="#475569">composite event indexes</text>
+
+          <path d="M588,370 C588,360 742,360 742,370 L742,468 C742,478 588,478 588,468 Z" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+          <ellipse cx="665" cy="370" rx="77" ry="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="665" y="404" text-anchor="middle" font-size="12.5" font-weight="700" fill="#92400e">SQLite DB</text>
+          <text x="665" y="423" text-anchor="middle" font-size="11" fill="#78350f">data/monitor.db</text>
+          <text x="665" y="442" text-anchor="middle" font-size="10.5" fill="#78350f">computers · processes</text>
+          <text x="665" y="457" text-anchor="middle" font-size="10.5" fill="#78350f">anomaly_events</text>
+
+          <!-- Internal Server arrows -->
+          <line x1="477" y1="202" x2="477" y2="222" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="665" y1="224" x2="665" y2="204" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="480" y1="338" x2="480" y2="356" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+          <line x1="568" y1="418" x2="586" y2="418" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow-dark)"/>
+
+          <!-- Tier 3: Monitored Agents -->
+          <rect x="850" y="30" width="250" height="470" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+          <text x="975" y="58" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Tier 3: Stateless Agents</text>
+          <text x="975" y="76" text-anchor="middle" font-size="11.5" fill="#475569">agent/ (Portable FastAPI + psutil)</text>
+
+          <rect x="870" y="96" width="210" height="122" rx="8" fill="#ffffff" stroke="#bbf7d0"/>
+          <text x="975" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Windows PC (Home Wi-Fi)</text>
+          <text x="884" y="139" font-size="11.5" fill="#334155">192.168.68.129:8001</text>
+          <text x="884" y="158" font-size="11" fill="#475569">start_agent.bat · Win32 psutil</text>
+          <text x="884" y="177" font-size="11" fill="#475569">main.py → collector.py</text>
+          <text x="884" y="196" font-size="11" fill="#15803d" font-weight="600">Case-insensitive matching</text>
+
+          <rect x="870" y="234" width="210" height="120" rx="8" fill="#ffffff" stroke="#bbf7d0"/>
+          <text x="975" y="256" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Linux Node 1 (Docker)</text>
+          <text x="884" y="277" font-size="11.5" fill="#334155">127.0.0.1:8001 → :8001</text>
+          <text x="884" y="296" font-size="11" fill="#475569">agent/Dockerfile · /proc psutil</text>
+          <text x="884" y="315" font-size="11" fill="#475569">Includes /app/stress.py</text>
+          <text x="884" y="334" font-size="11" fill="#15803d" font-weight="600">Task-Manager 0–100% CPU</text>
+
+          <rect x="870" y="370" width="210" height="110" rx="8" fill="#ffffff" stroke="#bbf7d0"/>
+          <text x="975" y="392" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14532d">Linux Node 2 (Docker)</text>
+          <text x="884" y="413" font-size="11.5" fill="#334155">127.0.0.1:8002 → :8001</text>
+          <text x="884" y="432" font-size="11" fill="#475569">Isolated container host</text>
+          <text x="884" y="451" font-size="11" fill="#475569">Tests disconnect/reconnect</text>
+
+          <!-- Cross-tier Arrows -->
+          <line x1="270" y1="418" x2="388" y2="155" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <rect x="282" y="246" width="84" height="34" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+          <text x="324" y="261" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">REST JSON</text>
+          <text x="324" y="274" text-anchor="middle" font-size="10" fill="#475569">/api/*</text>
+
+          <line x1="580" y1="150" x2="274" y2="444" stroke="#1d4ed8" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+          <rect x="284" y="305" width="82" height="34" rx="4" fill="#ffffff" stroke="#bfdbfe"/>
+          <text x="325" y="320" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">WS Push</text>
+          <text x="325" y="333" text-anchor="middle" font-size="10" fill="#475569">/ws/live</text>
+
+          <line x1="750" y1="262" x2="866" y2="158" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+          <line x1="750" y1="280" x2="866" y2="294" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+          <line x1="750" y1="298" x2="866" y2="424" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+          <rect x="756" y="200" width="90" height="36" rx="4" fill="#ffffff" stroke="#bbf7d0"/>
+          <text x="801" y="216" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">HTTP Pull</text>
+          <text x="801" y="229" text-anchor="middle" font-size="10" fill="#475569">GET /metrics</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 2. UML Class Diagram -->
+    <section class="card" id="class">
+      <h2>2. UML Class Diagram <span class="badge blue">Deliverable 4b</span></h2>
+      <p class="subtitle">Core classes, private state, public methods, stereotypes, and associations matching the codebase.</p>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 1120 650" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+          <defs>
+            <marker id="uml-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+              <path d="M1,1 L8,4.5 L1,8" fill="none" stroke="#334155" stroke-width="1.4"/>
+            </marker>
+          </defs>
+
+          <!-- PollerService -->
+          <rect x="28" y="26" width="320" height="198" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.4"/>
+          <line x1="28" y1="62" x2="348" y2="62" stroke="#334155"/>
+          <line x1="28" y1="138" x2="348" y2="138" stroke="#334155"/>
+          <text x="188" y="49" text-anchor="middle" font-size="13.5" font-weight="700">PollerService</text>
+          <text x="38" y="80" font-size="11.5" font-family="ui-monospace, monospace">- _tasks: dict[int, Task]</text>
+          <text x="38" y="96" font-size="11.5" font-family="ui-monospace, monospace">- _poll_locks: dict[int, Lock]</text>
+          <text x="38" y="112" font-size="11.5" font-family="ui-monospace, monospace">- _states: dict[int, _LiveState]</text>
+          <text x="38" y="128" font-size="11.5" font-family="ui-monospace, monospace">- _client: httpx.AsyncClient</text>
+          <text x="38" y="156" font-size="11.5" font-family="ui-monospace, monospace">+ start() / stop() : void</text>
+          <text x="38" y="172" font-size="11.5" font-family="ui-monospace, monospace">+ poll_once(computer_id) : ComputerView</text>
+          <text x="38" y="188" font-size="11.5" font-family="ui-monospace, monospace">+ fetch_available_processes(id) : list</text>
+          <text x="38" y="204" font-size="11.5" font-family="ui-monospace, monospace">+ get_snapshot() : list[ComputerView]</text>
+
+          <!-- AnomalyDetector -->
+          <rect x="415" y="26" width="320" height="176" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.4"/>
+          <line x1="415" y1="62" x2="735" y2="62" stroke="#334155"/>
+          <line x1="415" y1="102" x2="735" y2="102" stroke="#334155"/>
+          <text x="575" y="49" text-anchor="middle" font-size="13.5" font-weight="700">AnomalyDetector</text>
+          <text x="425" y="80" font-size="11.5" font-family="ui-monospace, monospace">- repo: Repository</text>
+          <text x="425" y="94" font-size="11.5" font-family="ui-monospace, monospace">- _active: dict[(int, str), ActiveAnomaly]</text>
+          <text x="425" y="120" font-size="11.5" font-family="ui-monospace, monospace">+ load_active_episodes() : void</text>
+          <text x="425" y="138" font-size="11.5" font-family="ui-monospace, monospace">+ evaluate(comp, metrics, procs) : list</text>
+          <text x="425" y="156" font-size="11.5" font-family="ui-monospace, monospace">+ resolve_all_for_computer(id) : void</text>
+          <text x="425" y="174" font-size="11.5" font-family="ui-monospace, monospace">+ resolve_for_process(cid, pid) : void</text>
+
+          <!-- MetricsCollector -->
+          <rect x="785" y="26" width="305" height="198" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.4"/>
+          <line x1="785" y1="66" x2="1090" y2="66" stroke="#15803d"/>
+          <line x1="785" y1="128" x2="1090" y2="128" stroke="#15803d"/>
+          <text x="937" y="44" text-anchor="middle" font-size="10.5" fill="#15803d">&lt;&lt;agent&gt;&gt;</text>
+          <text x="937" y="59" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14532d">MetricsCollector</text>
+          <text x="795" y="84" font-size="11.5" font-family="ui-monospace, monospace">- sample_interval: float</text>
+          <text x="795" y="100" font-size="11.5" font-family="ui-monospace, monospace">- _proc_cache: dict[(pid, ctime)]</text>
+          <text x="795" y="116" font-size="11.5" font-family="ui-monospace, monospace">- _latest: MetricsResponse</text>
+          <text x="795" y="146" font-size="11.5" font-family="ui-monospace, monospace">+ start() / stop() : void</text>
+          <text x="795" y="164" font-size="11.5" font-family="ui-monospace, monospace">+ collect_once() : MetricsResponse</text>
+          <text x="795" y="182" font-size="11.5" font-family="ui-monospace, monospace">+ get_latest_metrics() : MetricsResponse</text>
+          <text x="795" y="200" font-size="11.5" font-family="ui-monospace, monospace">+ get_process_summaries() : list</text>
+
+          <!-- ConnectionManager -->
+          <rect x="28" y="290" width="320" height="142" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.4"/>
+          <line x1="28" y1="324" x2="348" y2="324" stroke="#334155"/>
+          <line x1="28" y1="358" x2="348" y2="358" stroke="#334155"/>
+          <text x="188" y="311" text-anchor="middle" font-size="13.5" font-weight="700">ConnectionManager</text>
+          <text x="38" y="344" font-size="11.5" font-family="ui-monospace, monospace">- _connections: set[WebSocket]</text>
+          <text x="38" y="376" font-size="11.5" font-family="ui-monospace, monospace">+ connect(ws, snapshot) : void</text>
+          <text x="38" y="394" font-size="11.5" font-family="ui-monospace, monospace">+ disconnect(ws) : void</text>
+          <text x="38" y="412" font-size="11.5" font-family="ui-monospace, monospace">+ broadcast(payload: dict) : void</text>
+
+          <!-- Repository -->
+          <rect x="415" y="274" width="320" height="196" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.4"/>
+          <line x1="415" y1="308" x2="735" y2="308" stroke="#334155"/>
+          <line x1="415" y1="336" x2="735" y2="336" stroke="#334155"/>
+          <text x="575" y="295" text-anchor="middle" font-size="13.5" font-weight="700">Repository</text>
+          <text x="425" y="326" font-size="11.5" font-family="ui-monospace, monospace">- db: Database</text>
+          <text x="425" y="354" font-size="11.5" font-family="ui-monospace, monospace">+ create / update / delete_computer()</text>
+          <text x="425" y="372" font-size="11.5" font-family="ui-monospace, monospace">+ add / update / delete_process()</text>
+          <text x="425" y="390" font-size="11.5" font-family="ui-monospace, monospace">+ load_active_episodes() : list</text>
+          <text x="425" y="408" font-size="11.5" font-family="ui-monospace, monospace">+ open_episode(...) : ActiveAnomaly</text>
+          <text x="425" y="426" font-size="11.5" font-family="ui-monospace, monospace">+ update_episode_peak(id, peak) : void</text>
+          <text x="425" y="444" font-size="11.5" font-family="ui-monospace, monospace">+ resolve_episode(id, ended_at) : void</text>
+          <text x="425" y="460" font-size="11.5" font-family="ui-monospace, monospace">+ list_events(filters) : (total, items)</text>
+
+          <!-- Database -->
+          <rect x="785" y="290" width="305" height="142" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.4"/>
+          <line x1="785" y1="324" x2="1090" y2="324" stroke="#b45309"/>
+          <line x1="785" y1="370" x2="1090" y2="370" stroke="#b45309"/>
+          <text x="937" y="311" text-anchor="middle" font-size="13.5" font-weight="700" fill="#78350f">Database (SQLite WAL)</text>
+          <text x="795" y="342" font-size="11.5" font-family="ui-monospace, monospace">- db_path: Path</text>
+          <text x="795" y="358" font-size="11.5" font-family="ui-monospace, monospace">- _lock: threading.Lock</text>
+          <text x="795" y="388" font-size="11.5" font-family="ui-monospace, monospace">+ initialize() : void</text>
+          <text x="795" y="406" font-size="11.5" font-family="ui-monospace, monospace">+ connection() : Iterator[Connection]</text>
+          <text x="795" y="424" font-size="11.5" font-family="ui-monospace, monospace">+ close() : void</text>
+
+          <!-- Key Schemas / Services Strip -->
+          <rect x="28" y="498" width="320" height="122" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.2"/>
+          <line x1="28" y1="536" x2="348" y2="536" stroke="#64748b"/>
+          <text x="188" y="514" text-anchor="middle" font-size="10.5" fill="#475569">&lt;&lt;module service&gt;&gt;</text>
+          <text x="188" y="529" text-anchor="middle" font-size="12.5" font-weight="700">process_matcher</text>
+          <text x="38" y="556" font-size="11.5" font-family="ui-monospace, monospace">+ match_and_aggregate(procs, rules, os)</text>
+          <text x="38" y="576" font-size="11" fill="#475569">OS-aware name/exe matching &amp; O(P)</text>
+          <text x="38" y="592" font-size="11" fill="#475569">multi-PID sum + expandable pids[]</text>
+
+          <rect x="415" y="498" width="320" height="122" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.2"/>
+          <line x1="415" y1="536" x2="735" y2="536" stroke="#64748b"/>
+          <text x="575" y="514" text-anchor="middle" font-size="10.5" fill="#475569">&lt;&lt;schemas &amp; records&gt;&gt;</text>
+          <text x="575" y="529" text-anchor="middle" font-size="12.5" font-weight="700">Domain DTOs (server/models.py)</text>
+          <text x="425" y="556" font-size="11.5" font-family="ui-monospace, monospace">ComputerView · LiveMetrics</text>
+          <text x="425" y="575" font-size="11.5" font-family="ui-monospace, monospace">MonitoredProcessView · ProcessPidDetail</text>
+          <text x="425" y="594" font-size="11.5" font-family="ui-monospace, monospace">ActiveAnomaly · AnomalyEventResponse</text>
+
+          <rect x="785" y="498" width="305" height="122" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.2"/>
+          <line x1="785" y1="536" x2="1090" y2="536" stroke="#1d4ed8"/>
+          <text x="937" y="514" text-anchor="middle" font-size="10.5" fill="#1d4ed8">&lt;&lt;react hooks &amp; views&gt;&gt;</text>
+          <text x="937" y="529" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Web Dashboard UI</text>
+          <text x="795" y="556" font-size="11.5" font-family="ui-monospace, monospace">useLiveMetrics() · api (client.ts)</text>
+          <text x="795" y="575" font-size="11.5" font-family="ui-monospace, monospace">OverviewPage · ComputerDetailPage</text>
+          <text x="795" y="594" font-size="11.5" font-family="ui-monospace, monospace">EventHistoryPage · CoreGridSection</text>
+
+          <!-- UML Relationships -->
+          <line x1="348" y1="100" x2="413" y2="100" stroke="#334155" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+          <text x="380" y="92" text-anchor="middle" font-size="10.5" fill="#475569">1</text>
+
+          <line x1="188" y1="224" x2="188" y2="288" stroke="#334155" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+          <line x1="348" y1="205" x2="413" y2="295" stroke="#334155" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+          <line x1="575" y1="202" x2="575" y2="272" stroke="#334155" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+          <line x1="735" y1="360" x2="783" y2="360" stroke="#334155" stroke-width="1.4" marker-end="url(#uml-arrow)"/>
+          <text x="759" y="352" text-anchor="middle" font-size="10.5" fill="#475569">1</text>
+
+          <!-- Dotted dependency arrows -->
+          <line x1="348" y1="54" x2="783" y2="54" stroke="#15803d" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#uml-arrow)"/>
+          <text x="565" y="18" text-anchor="middle" font-size="10.5" fill="#15803d">HTTP GET /metrics (0..* hosts)</text>
+
+          <line x1="40" y1="224" x2="40" y2="496" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#uml-arrow)"/>
+          <line x1="348" y1="420" x2="783" y2="554" stroke="#1d4ed8" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#uml-arrow)"/>
+        </svg>
+      </div>
+      <div class="legend">
+        <span><strong>Solid arrow (──&gt;):</strong> Direct association / ownership</span>
+        <span><strong>Dashed arrow (- -&gt;):</strong> Runtime / network dependency</span>
+        <span><strong>3 Compartments:</strong> Class Name | Attributes | Methods (UML 2.x standard)</span>
+      </div>
+    </section>
+
+    <!-- 3. UML Sequence Diagram -->
+    <section class="card" id="sequence">
+      <h2>3. UML Sequence Diagram <span class="badge blue">Deliverable 4c</span></h2>
+      <p class="subtitle">End-to-end data flow: Agent collection → HTTP Pull → Process matching → Edge-triggered anomaly detection → SQLite → WebSocket push.</p>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 1140 730" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+          <defs>
+            <marker id="seq-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#1e293b"/>
+            </marker>
+            <marker id="seq-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 Z" fill="#1d4ed8"/>
+            </marker>
+          </defs>
+
+          <!-- Participant Boxes (x centers: 72, 212, 354, 498, 646, 796, 938, 1068) -->
+          <g font-size="11.5" font-weight="700" text-anchor="middle">
+            <rect x="14" y="16" width="116" height="44" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+            <text x="72" y="36" fill="#14532d">MetricsCollector</text>
+            <text x="72" y="51" font-size="10" font-weight="500" fill="#475569">(Agent Thread)</text>
+
+            <rect x="158" y="16" width="108" height="44" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+            <text x="212" y="36" fill="#14532d">Agent API</text>
+            <text x="212" y="51" font-size="10" font-weight="500" fill="#475569">(FastAPI :8001)</text>
+
+            <rect x="296" y="16" width="116" height="44" rx="6" fill="#f8fafc" stroke="#334155"/>
+            <text x="354" y="36">PollerService</text>
+            <text x="354" y="51" font-size="10" font-weight="500" fill="#475569">(asyncio + Lock)</text>
+
+            <rect x="438" y="16" width="120" height="44" rx="6" fill="#f8fafc" stroke="#334155"/>
+            <text x="498" y="36">process_matcher</text>
+            <text x="498" y="51" font-size="10" font-weight="500" fill="#475569">(OS-Aware Sum)</text>
+
+            <rect x="586" y="16" width="120" height="44" rx="6" fill="#f8fafc" stroke="#334155"/>
+            <text x="646" y="36">AnomalyDetector</text>
+            <text x="646" y="51" font-size="10" font-weight="500" fill="#475569">(Edge Episodes)</text>
+
+            <rect x="740" y="16" width="112" height="44" rx="6" fill="#fffbeb" stroke="#b45309"/>
+            <text x="796" y="36" fill="#78350f">Repository</text>
+            <text x="796" y="51" font-size="10" font-weight="500" fill="#78350f">(SQLite WAL)</text>
+
+            <rect x="876" y="16" width="124" height="44" rx="6" fill="#f8fafc" stroke="#334155"/>
+            <text x="938" y="36">ConnectionMgr</text>
+            <text x="938" y="51" font-size="10" font-weight="500" fill="#475569">(WS Hub)</text>
+
+            <rect x="1016" y="16" width="108" height="44" rx="6" fill="#eff6ff" stroke="#1d4ed8"/>
+            <text x="1070" y="36" fill="#1e3a8a">Dashboard UI</text>
+            <text x="1070" y="51" font-size="10" font-weight="500" fill="#475569">(Browser SPA)</text>
+          </g>
+
+          <!-- Lifelines -->
+          <g stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5 5">
+            <line x1="72" y1="60" x2="72" y2="710"/>
+            <line x1="212" y1="60" x2="212" y2="710"/>
+            <line x1="354" y1="60" x2="354" y2="710"/>
+            <line x1="498" y1="60" x2="498" y2="710"/>
+            <line x1="646" y1="60" x2="646" y2="710"/>
+            <line x1="796" y1="60" x2="796" y2="710"/>
+            <line x1="938" y1="60" x2="938" y2="710"/>
+            <line x1="1070" y1="60" x2="1070" y2="710"/>
+          </g>
+
+          <!-- Loop 1: Background 1s collection -->
+          <rect x="16" y="78" width="240" height="72" rx="4" fill="rgba(240, 253, 244, 0.55)" stroke="#15803d" stroke-width="1.2"/>
+          <rect x="16" y="78" width="142" height="20" fill="#dcfce7" stroke="#15803d" stroke-width="1"/>
+          <text x="24" y="92" font-size="10.5" font-weight="700" fill="#14532d">loop [every 1s tick]</text>
+          <path d="M72,110 L124,110 L124,134 L74,134" fill="none" stroke="#14532d" stroke-width="1.4" marker-end="url(#seq-arrow)"/>
+          <text x="132" y="120" font-size="10.5" fill="#14532d">1. Sample psutil +</text>
+          <text x="132" y="133" font-size="10.5" fill="#14532d">normalize 0–100%</text>
+
+          <!-- Loop 2: Per-computer server poll -->
+          <rect x="16" y="166" width="1106" height="534" rx="4" fill="none" stroke="#64748b" stroke-width="1.3"/>
+          <rect x="16" y="166" width="196" height="22" fill="#e2e8f0" stroke="#64748b" stroke-width="1"/>
+          <text x="24" y="181" font-size="11" font-weight="700" fill="#0f172a">loop [per-host poll_interval_sec]</text>
+
+          <!-- Step 2: GET /metrics -->
+          <line x1="354" y1="212" x2="214" y2="212" stroke="#1e293b" stroke-width="1.4" marker-end="url(#seq-arrow)"/>
+          <text x="284" y="205" text-anchor="middle" font-size="11" font-weight="600">2. GET /metrics</text>
+
+          <!-- Step 3: Read cached snapshot -->
+          <line x1="212" y1="242" x2="74" y2="242" stroke="#1e293b" stroke-width="1.4" marker-end="url(#seq-arrow)"/>
+          <text x="143" y="235" text-anchor="middle" font-size="11">3. get_latest_metrics()</text>
+
+          <!-- Step 4: Return JSON -->
+          <line x1="72" y1="270" x2="210" y2="270" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#seq-arrow)"/>
+          <line x1="212" y1="270" x2="352" y2="270" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#seq-arrow)"/>
+          <text x="284" y="263" text-anchor="middle" font-size="10.5" fill="#475569">4. MetricsResponse (JSON)</text>
+
+          <!-- Step 5: Process matching -->
+          <line x1="354" y1="306" x2="496" y2="306" stroke="#1e293b" stroke-width="1.4" marker-end="url(#seq-arrow)"/>
+          <text x="426" y="299" text-anchor="middle" font-size="11" font-weight="600">5. match_and_aggregate()</text>
+          <line x1="498" y1="334" x2="356" y2="334" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#seq-arrow)"/>
+          <text x="426" y="327" text-anchor="middle" font-size="10.5" fill="#475569">6. MonitoredProcessView[]</text>
+
+          <!-- Step 7: Anomaly evaluation -->
+          <line x1="354" y1="370" x2="644" y2="370" stroke="#1e293b" stroke-width="1.4" marker-end="url(#seq-arrow)"/>
+          <text x="500" y="363" text-anchor="middle" font-size="11" font-weight="600">7. evaluate(computer, live_metrics, monitored_procs)</text>
+
+          <!-- Alt fragment inside AnomalyDetector -> Repository -->
+          <rect x="612" y="388" width="222" height="202" rx="4" fill="rgba(255, 251, 235, 0.65)" stroke="#b45309" stroke-width="1.2"/>
+          <rect x="612" y="388" width="142" height="20" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+          <text x="620" y="402" font-size="10.5" font-weight="700" fill="#78350f">alt [Threshold State]</text>
+
+          <text x="622" y="422" font-size="10" font-weight="700" fill="#b91c1c">[New breach &gt; limit]</text>
+          <line x1="646" y1="436" x2="794" y2="436" stroke="#1e293b" stroke-width="1.3" marker-end="url(#seq-arrow)"/>
+          <text x="720" y="430" text-anchor="middle" font-size="10.5">8a. open_episode('active')</text>
+
+          <line x1="612" y1="454" x2="834" y2="454" stroke="#b45309" stroke-dasharray="4 3"/>
+          <text x="622" y="470" font-size="10" font-weight="700" fill="#b45309">[Ongoing higher peak]</text>
+          <line x1="646" y1="484" x2="794" y2="484" stroke="#1e293b" stroke-width="1.3" marker-end="url(#seq-arrow)"/>
+          <text x="720" y="478" text-anchor="middle" font-size="10.5">8b. update_episode_peak()</text>
+
+          <line x1="612" y1="504" x2="834" y2="504" stroke="#b45309" stroke-dasharray="4 3"/>
+          <text x="622" y="520" font-size="10" font-weight="700" fill="#15803d">[Recovered / Exited / Offline]</text>
+          <line x1="646" y1="536" x2="794" y2="536" stroke="#1e293b" stroke-width="1.3" marker-end="url(#seq-arrow)"/>
+          <text x="720" y="530" text-anchor="middle" font-size="10.5">8c. resolve_episode('resolved')</text>
+
+          <text x="720" y="576" text-anchor="middle" font-size="10" fill="#78350f">Persisted even when 0 browsers open</text>
+
+          <!-- Step 9: Return active anomalies -->
+          <line x1="646" y1="614" x2="356" y2="614" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#seq-arrow)"/>
+          <text x="500" y="607" text-anchor="middle" font-size="10.5" fill="#475569">9. active_anomalies[]</text>
+
+          <!-- Step 10 & 11: WebSocket broadcast -->
+          <line x1="354" y1="646" x2="936" y2="646" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#seq-blue)"/>
+          <text x="645" y="639" text-anchor="middle" font-size="11" font-weight="600" fill="#1d4ed8">10. broadcast({"type": "computer_update", computer})</text>
+
+          <line x1="938" y1="678" x2="1068" y2="678" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#seq-blue)"/>
+          <text x="1004" y="670" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1d4ed8">11. WS Frame</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 4. Architecture & Tech Decisions -->
+    <section class="card" id="decisions">
+      <h2>4. Architecture &amp; Technology Decisions <span class="badge blue">Deliverable 5</span></h2>
+      <p class="subtitle">Why each component was chosen and what changes at higher scale.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Choice</th>
+            <th>Why This Choice</th>
+            <th>When We Would Switch Architecture</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Topology</strong></td>
+            <td>3-Tier: Agent → Central Server → Web UI</td>
+            <td>Browser can close overnight while polling, anomaly detection, and SQLite persistence continue uninterrupted.</td>
+            <td>Multi-region active/active servers behind a load balancer for strict HA SLA.</td>
+          </tr>
+          <tr>
+            <td><strong>Communication</strong></td>
+            <td>Pull over HTTP/JSON</td>
+            <td>Maps directly to "Add computers by IP:Port", keeps agents tiny &amp; stateless, and detects disconnects cleanly via HTTP timeouts.</td>
+            <td>Agent-initiated Push (gRPC / MQTT) if monitored hosts sit behind NAT firewalls or exceed ~500 nodes.</td>
+          </tr>
+          <tr>
+            <td><strong>Backend &amp; GIL</strong></td>
+            <td>Python 3.11+ (<code>FastAPI</code>, <code>httpx</code>, <code>psutil</code>)</td>
+            <td><code>psutil</code> calls native Win32 &amp; Linux <code>/proc</code> from C; <code>asyncio</code> + <code>Pydantic v2</code> handle ~95% I/O workload easily (~300–500 nodes at 2s interval).</td>
+            <td>Beyond ~1,000 nodes or sub-second intervals: Kafka/NATS broker + multi-process / Go / Rust collectors.</td>
+          </tr>
+          <tr>
+            <td><strong>Database</strong></td>
+            <td>SQLite (<code>WAL</code> mode) behind <code>Repository</code></td>
+            <td>Zero-install, concurrent readers + single writer, composite indexes on <code>(computer_id, started_at)</code> &amp; filters.</td>
+            <td>Swap <code>Repository</code> to PostgreSQL + TimescaleDB for high write concurrency or multi-writer scaling.</td>
+          </tr>
+          <tr>
+            <td><strong>Dashboard</strong></td>
+            <td>React + TypeScript + WebSocket (<code>/ws/live</code>)</td>
+            <td>Typed schemas matching backend models, instant push updates, REST endpoints for CRUD &amp; paginated Event History.</td>
+            <td>Add Redis Pub/Sub fan-out if horizontally scaling multiple dashboard backend instances.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 5. Core Engineering Semantics -->
+    <section class="card" id="semantics">
+      <h2>5. Core Engineering Semantics</h2>
+      <div class="semantics-grid">
+        <div class="sem-box">
+          <h3>Task-Manager CPU Normalization</h3>
+          <p><code>psutil</code> reports raw process CPU on a <code>0 .. 100 × cores</code> scale. Dividing by <code>logical_cpus</code> gives Task Manager's <code>0–100%</code> capacity across Windows &amp; Linux (empirically verified: <code>8.31%</code> for 1 core on 12 vCPUs).</p>
+        </div>
+        <div class="sem-box">
+          <h3>OS-Aware Multi-PID Aggregation</h3>
+          <p>Matches by name or executable (case-insensitive + slash-normalized on Windows). Aggregates CPU %, RAM MB/%, instance count, and per-PID breakdown; exited apps safely show <code>Not Running</code>.</p>
+        </div>
+        <div class="sem-box">
+          <h3>Edge-Triggered Anomaly Episodes</h3>
+          <p>Keyed by <code>(computer_id, metric_key)</code>. Logs 1 row on breach, updates <code>peak_value</code> during spike, and marks <code>resolved</code> on recovery or disconnect—eliminating overnight alert storms.</p>
+        </div>
+        <div class="sem-box">
+          <h3>Concurrency &amp; PID-Reuse Safety</h3>
+          <p>Per-host <code>asyncio.Lock</code> serializes manual and background polls; Agent process cache keys on <code>(pid, create_time)</code> so OS PID recycling never creates fake CPU spikes.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

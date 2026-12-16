@@ -1,54 +1,71 @@
 # Architecture & Design Decisions
 
-> Updated collaboratively before implementation. Keep in sync with `SPEC.md`, `CLAUDE.md`, and `GEMINI.md`.
+> Deliverable 5 — Concise architecture rationale, module boundaries, and engineering trade-offs.  
+> For visual Module, UML Class, and UML Sequence diagrams, open [`docs/design_documentation.html`](docs/design_documentation.html) in any browser (1-click offline viewer).
 
-## 1. Problem Restatement (No Hidden Assumptions)
-Build a networked, real-time **Computer Resource Monitoring System** (similar to Windows Task Manager across multiple machines) supporting **Windows and Linux** (plus macOS for local development):
-- Monitor multiple computers simultaneously: overall CPU %, per-logical-CPU %, total RAM (used MB/GB + %), and selected processes (matched by name or executable path, reporting aggregated CPU % and RAM MB/% plus per-PID breakdown).
-- Support independent per-computer configurations (monitored processes, polling interval, total CPU threshold, per-logical-CPU thresholds, computer RAM threshold, per-process CPU & RAM thresholds).
-- Detect threshold violations in real time, show clear visual warnings in the UI, and persist anomaly events (time, computer, process/CPU, anomaly type, measured/peak value) even when the dashboard is closed.
-- Provide Overview and Computer Details views plus filterable Event History (by computer, process, anomaly type, and time range).
-- Handle network disconnections and automatic reconnections cleanly (`Connected` / `Disconnected` status).
-- Deliver source code, run instructions, a 2+ computer demo with a triggered anomaly, Module/Class/Sequence diagrams, architecture rationale, and AI interaction records.
+---
 
-## 2. Language & Tech Stack Choice (and Why)
-- **Topology:** 3-tier (**Stateless Agent** on each monitored host → **Central Server** with collector, anomaly detector & DB → **Web Dashboard**).
-  - *Why 3-tier:* Guarantees overnight anomaly persistence when the browser/dashboard is closed, keeps the UI stateless, and centralizes all configuration.
-- **Communication (Server ↔ Agent):** **Pull** over HTTP (JSON).
-  - *Why Pull:* Maps directly to "Add computers for monitoring" (Name + Host/IP:Port), keeps agents stateless and tiny (no bidirectional config-sync bugs), and makes disconnect/reconnect detection straightforward via request timeouts and retry loops.
-- **Agent & Central Server:** **Python 3.11+ (`FastAPI` + `uvicorn` + `httpx` + `psutil`)**
-  - *Under the hood & rationale:* `psutil` is C-backed and calls native Win32 APIs on Windows and `/proc` on Linux with an identical cross-platform API. `FastAPI` runs on async ASGI (`Starlette`/`uvicorn`) with Rust-backed `Pydantic v2` validation — ideal for I/O-bound concurrent polling and real-time UI updates.
-  - *GIL & Scalability trade-off:* Python's GIL limits multi-threaded pure-Python CPU work, which is not a bottleneck here because polling, DB I/O, and JSON/WebSocket push are ~95%+ I/O-bound and threshold math takes microseconds. A single async process comfortably monitors ~300–500 nodes at a 2s interval. Scaling beyond ~500–1,000 nodes or sub-second telemetry would shift to Push + message broker (Kafka/NATS), multi-process/Go/Rust collectors, and a time-series DB (TimescaleDB/Prometheus).
-- **Persistence:** **SQLite (WAL mode)** stored locally inside the project data directory.
-  - *Trade-off:* Zero external setup, C-backed, fast indexed filtering for event history, self-contained in the repo folder. Isolated behind a Repository layer so it can be swapped for PostgreSQL/TimescaleDB at higher scale.
-- **Frontend Dashboard:** **React + TypeScript (Vite)**
-  - *Trade-off:* Strong typing aligned with backend schemas, clean real-time component updates, fast hot-reload for live interview edits.
+## 1. System Overview & Requirements Summary
 
-## 3. Modules & Interfaces (High-Level)
-- **`agent/` (Cross-platform Monitoring Agent):**
-  - `MetricsCollector` (`psutil` wrapper): collects total CPU %, per-logical-CPU %, total/used/percent RAM, and process list (name, exe path, PID, normalized CPU %, RAM MB & %).
-  - HTTP API (`FastAPI`): `GET /health`, `GET /system-info`, `GET /processes`, `GET /metrics`.
-- **`server/` (Central Monitoring Server):**
-  - `PollerService`: async background loop polling each configured computer concurrently (`asyncio` + `httpx`), tracking `Connected`/`Disconnected` state and auto-reconnecting.
-  - `AnomalyDetector`: evaluates per-computer, per-core, and per-process thresholds using **edge-triggered episodes** (opens an anomaly event on breach, updates peak value while active, closes/recovers when metric drops below threshold).
-  - `Repository` (SQLite): persists computer configs, monitored process configs, thresholds, and anomaly event history with filtered queries.
-  - `Api & Realtime Hub`: REST API for CRUD (computers, processes, thresholds, event history) + live push to dashboard (transport TBD: WebSocket recommended).
-- **`frontend/` (Web Dashboard):**
-  - Overview page (computer cards/table, connection status, live CPU/RAM, active anomaly badges, Add Computer modal).
-  - Computer Details page (overall + per-core CPU bars/charts, RAM gauge, monitored processes table with expandable PID breakdown, threshold editor, active anomalies, scoped event history).
-  - Event History page (filterable by computer, process, anomaly type, and time range).
+This application is a networked, multi-computer Task Manager supporting **Windows and Linux** (plus macOS for local development). It continuously collects:
+- **Host CPU & Memory:** Total CPU %, individual logical-CPU %, and RAM usage (`MB`/`GB` + `%`).
+- **Process Monitoring:** Selected processes matched by name or executable path, reporting aggregated CPU % and RAM `MB`/`%` plus an expandable per-PID breakdown.
+- **Thresholds & Persistence:** Per-computer, per-logical-CPU, and per-process thresholds with clear red visual warnings and persistent anomaly event history recorded even when all browser tabs are closed.
+- **Fault Tolerance:** Independent per-host polling with automatic `Connected` / `Disconnected` status transitions and seamless recovery.
 
-## 4. Data Structures, Complexity & Constraints
-- **Process Aggregation:** Processes matched by `name` or `executable` (case-insensitive on Windows). Multiple PIDs matching a rule are aggregated (`sum(cpu_percent)`, `sum(ram_mb)`, `instance_count`, `pids[]`) in O(P) per poll where P is running process count.
-- **CPU Normalization:** Task-Manager convention — per-process CPU normalized to `0–100%` of total machine capacity across Windows and Linux (to be empirically verified on target OSes).
-- **Anomaly State Map:** In-memory dictionary keyed by `(computer_id, metric_key)` tracking active episode ID and peak value — O(1) lookup per metric check, preventing overnight alert storms.
-- **Event History Indexes:** SQLite composite indexes on `(computer_id, timestamp)`, `(anomaly_type, timestamp)`, and `(process_name, timestamp)` for fast filtered queries.
+---
 
-## 5. Edge Cases & Verification Plan
-- **Process not running:** Display `Not Running` (`0% CPU`, `0 MB RAM`), do not crash or emit false threshold alerts.
-- **Process restarts (PID change):** Matching by name/executable survives PID changes seamlessly.
-- **Network disconnect / agent crash:** After timeout/failure threshold, mark computer `Disconnected` in UI without blocking other computers' polling; automatically flip back to `Connected` when agent responds.
-- **Dashboard closed overnight:** Verify Central Server continues polling and logging anomaly events while zero browser tabs are open, then verify events appear on reopen.
-- **CPU normalization verification:** Cross-check `psutil` process CPU calculation on both Linux and Windows (and macOS) using a controlled CPU stress script to ensure 0–100% Task-Manager normalization is accurate.
-- **Multi-Machine Runtime & Demo Setup:** Mac runs Central Server + Dashboard + 1–2 real Linux Agent containers via OrbStack (`docker-compose.yml`), while a Windows PC on the same home Wi-Fi runs the portable `agent/` folder via `start_agent.bat` (monitored by LAN IP:port). Native `.venv` supports zero-install local dev on Mac. Includes `scripts/stress.py` to trigger controlled CPU/RAM threshold violations on demand. See `docs/demo_architecture.md`.
-- **Realtime Server → Dashboard Transport:** WebSocket push (with REST endpoints for CRUD and initial load). 
+## 2. Topology & Technology Trade-Offs
+
+| Decision | Choice | Why This Choice | Scaling Ceiling & Next Step |
+| :--- | :--- | :--- | :--- |
+| **System Topology** | **3-Tier** (`Agent` → `Central Server + SQLite` → `Web Dashboard`) | Keeping collection, thresholding, and storage inside an always-on Central Server guarantees overnight event recording when the browser is closed and keeps the UI stateless. | Add high-availability Central Server replicas behind a load balancer if single-server uptime SLA demands it. |
+| **Server ↔ Agent Protocol** | **Pull over HTTP/JSON** | Maps naturally to adding computers by `Host/IP:Port`, keeps Agents tiny and stateless (zero bidirectional config-sync bugs), and simplifies disconnect detection via HTTP timeouts. | Switch to Agent-initiated Push (gRPC / MQTT) if monitored hosts sit behind NAT firewalls or scale past ~500 nodes. |
+| **Backend Language & Stack** | **Python 3.11+ (`FastAPI`, `uvicorn`, `httpx`, `psutil`)** | `psutil` wraps native Win32 APIs and Linux `/proc` behind one C-backed API. `FastAPI` + `uvicorn` run non-blocking `asyncio` I/O, and `Pydantic v2` validates payloads in Rust. | Python's GIL is **not** a bottleneck here (~95%+ I/O-bound; threshold checks take microseconds), comfortably handling ~300–500 nodes at a 2s poll interval. Beyond ~1,000 nodes: shard workers or move collectors to Go/Rust + Kafka/NATS. |
+| **Persistence** | **SQLite (`WAL` mode)** in `data/monitor.db` | Zero-setup, C-backed, concurrent readers + writer via Write-Ahead Logging, and composite indexes for instant filtered history queries. Encapsulated behind `Repository`. | Swap `Repository` implementation for PostgreSQL + TimescaleDB for multi-writer horizontal scaling or long-term time-series retention. |
+| **Realtime UI Transport** | **REST (CRUD/History) + WebSocket (`/ws/live`)** | REST keeps mutations (`POST`/`PUT`/`DELETE`) and filtered pagination explicit; WebSocket pushes instant live telemetry snapshots and updates with zero client polling overhead. | Add Pub/Sub fan-out (Redis) if running multiple Dashboard API replicas. |
+| **Frontend Stack** | **React 18 + TypeScript + Vite** | Strict TypeScript contracts aligned with Pydantic schemas, modular operational UI, lightweight zero-dependency SVG sparklines, and fast dev builds. | Zero extra changes needed until telemetry charts require multi-hour zoomable canvas rendering. |
+
+---
+
+## 3. Module Architecture
+
+- **`agent/` (Stateless Cross-Platform Host Agent):**
+  - `collector.py` (`MetricsCollector`): Background sampling thread (`1.0s` default) reading CPU, RAM, and running processes via `psutil` so `GET /metrics` serves a cached snapshot in `<2 ms`.
+  - `models.py`: Pydantic v2 schemas (`HealthResponse`, `SystemInfoResponse`, `ProcessSample`, `ProcessSummary`, `MetricsResponse`).
+  - `main.py`: FastAPI HTTP endpoints (`GET /health`, `/system-info`, `/processes`, `/metrics`).
+  - `start_agent.bat` / `start_agent.sh` / `Dockerfile`: Standalone launchers for Windows LAN PCs, Linux hosts, and Docker containers.
+- **`server/` (Always-On Central Monitoring Server):**
+  - `db/database.py` (`Database`) & `db/repository.py` (`Repository`): Thread-safe SQLite WAL persistence (`computers`, `monitored_processes`, `anomaly_events`), normalized UTC timestamps, and paginated multi-filter queries.
+  - `services/poller.py` (`PollerService`): Runs one independent `asyncio.Task` per computer (serialized per-host via `asyncio.Lock`), auto-discovers OS/CPU/RAM on first connect, and tracks consecutive failures → `Disconnected` / `Connected`.
+  - `services/process_matcher.py` (`match_and_aggregate`): OS-aware process matching (`name` or `executable`) and `O(P)` multi-PID aggregation.
+  - `services/anomaly_detector.py` (`AnomalyDetector`): Edge-triggered episode detector tracking active breaches in memory backed by SQLite.
+  - `services/ws_manager.py` (`ConnectionManager`): Broadcasts live `snapshot`, `computer_update`, and `computer_deleted` frames over `/ws/live`.
+  - `api/` (`computers.py`, `events.py`, `ws.py`) & `main.py`: REST CRUD, filtered history API, input validators, and application lifespan.
+- **`frontend/src/` (Web Dashboard):**
+  - `pages/OverviewPage.tsx`: Fleet KPIs, computer status cards, active anomaly indicators, `AddComputerModal`.
+  - `pages/ComputerDetailPage.tsx`: Overall CPU & RAM gauges + SVG sparklines, composed with `CoreGridSection.tsx` (per-logical-CPU thresholds + bulk apply), `MonitoredProcessesSection.tsx` (inline thresholds + expandable PID table), `AddProcessModal.tsx` (live Agent process picker + manual rule entry), and scoped `EventTable.tsx`.
+  - `pages/EventHistoryPage.tsx`: Paginated anomaly log filterable by computer, process name, anomaly type, status, and ISO time range.
+
+---
+
+## 4. Core Engineering Semantics & Edge Cases
+
+1. **Task-Manager CPU Normalization (`0–100%` Total Capacity):**
+   - `psutil` reports raw per-process CPU on a `0 .. 100 × logical_cpus` scale. `normalize_cpu_percent(raw_cpu, logical_cpus)` divides by `logical_cpus` so a single-core 100% burn on a 12-core Linux host reports `~8.3%` process CPU while its active core shows `100%` (empirically verified: `8.31%` on Linux and `8.58%` on macOS).
+2. **PID Reuse & Ephemeral Process Resilience:**
+   - Agent's process cache keys `psutil.Process` handles by `(pid, create_time)` to prevent CPU spikes if the OS recycles a PID, and cleanly handles `NoSuchProcess`, `AccessDenied` (falling back to empty `exe`/`cmdline`), and `ZombieProcess`.
+3. **OS-Aware Process Aggregation & `Not Running` State:**
+   - Matching is case-insensitive with slash normalization (`\` → `/`) on Windows, and case-sensitive on Linux/macOS. Multiple matching PIDs sum CPU %, RAM MB, and RAM % (`Running (N)` with expandable PID rows); 0 matching PIDs safely report `Not Running` (`0%` / `0 MB`) without crashing or firing false alerts.
+4. **Edge-Triggered Anomaly Episodes (Anti-Alert-Storm):**
+   - Keyed by `(computer_id, metric_key)` (`total_cpu`, `core_cpu:<idx>`, `total_ram`, `process_cpu:<id>`, `process_ram:<id>`). Crossing a threshold opens **one** `active` row in SQLite; subsequent breached polls update only `peak_value`; recovery (`measured <= threshold`), process exit, or host disconnect marks the episode `resolved` with `ended_at`. Active rows reload from SQLite on server startup.
+5. **Timestamp & Poll Concurrency Safety:**
+   - All `from_time`/`to_time` filter bounds normalize via `normalize_iso_utc()` (handles browser `.toISOString()` `Z` suffixes alongside `+00:00`), backed by composite indexes on `(computer_id, started_at DESC)`, `(anomaly_type, started_at DESC)`, `(process_name, started_at DESC)`, `(started_at DESC)`, and `(status)`.
+   - Per-computer `asyncio.Lock` prevents REST-triggered immediate polls and background loop ticks from racing or double-counting disconnect failures.
+
+---
+
+## 5. Verification Coverage
+
+- **Automated Suite (`11/11` passing via `.venv/bin/pytest -v tests/`):** Unit and FastAPI integration tests covering CPU normalization, PID-reuse & `AccessDenied` resilience, Windows/Linux process matching, edge-triggered episode peak/recovery, SQLite CRUD + UTC filtering, offline rule updates, disconnect/reconnect, WebSocket snapshots/updates, and 0-WebSocket-client DB persistence.
+- **Live Multi-OS Verification:** Verified simultaneously monitoring 2 Linux Docker containers (`monitor-linux-node-1`, `monitor-linux-node-2`) and a real Windows laptop over Wi-Fi, including real threshold violations (`Core 8` at `100%` on Linux, RAM `86.3%` on Windows), multi-PID `chrome.exe` aggregation (`14` instances), and live container disconnect/auto-reconnect.
