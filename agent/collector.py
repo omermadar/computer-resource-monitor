@@ -102,7 +102,7 @@ class MetricsCollector:
                 self._latest = snapshot
 
     def collect_once(self) -> MetricsResponse:
-        """Take one immediate CPU, RAM, and process snapshot."""
+        """Sample CPU, RAM, and running processes using the PID cache for non-blocking deltas."""
         raw_per_core = psutil.cpu_percent(interval=None, percpu=True)
         if not raw_per_core:
             raw_per_core = [0.0] * self.logical_cpu_count

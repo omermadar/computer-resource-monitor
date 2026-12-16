@@ -22,6 +22,7 @@ def create_app(
     settings: Settings | None = None,
     http_client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
+    """Build the FastAPI Central Server application (supports injected settings/client for tests)."""
     cfg = settings or load_settings()
 
     @asynccontextmanager

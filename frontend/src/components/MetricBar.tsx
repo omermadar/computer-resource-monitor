@@ -6,6 +6,7 @@ interface MetricBarProps {
   sublabel?: string;
 }
 
+/** Horizontal utilization bar highlighting near-limit (amber) and breached (red) metrics. */
 export function MetricBar({
   label,
   value,

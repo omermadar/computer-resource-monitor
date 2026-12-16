@@ -10,6 +10,7 @@ import type {
   ComputerView,
 } from "../types/monitor";
 
+/** Filterable, paginated Event History log querying persisted SQLite anomaly episodes. */
 export function EventHistoryPage({ computers }: { computers: ComputerView[] }) {
   const [searchParams] = useSearchParams();
   const [computerId, setComputerId] = useState(

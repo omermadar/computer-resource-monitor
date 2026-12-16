@@ -9,6 +9,7 @@ router = APIRouter(tags=["ws"])
 
 @router.websocket("/ws/live")
 async def live_updates(websocket: WebSocket) -> None:
+    """Push an immediate computer snapshot on connect, followed by live poll updates."""
     ws_manager = websocket.app.state.ws_manager
     poller = websocket.app.state.poller
     snapshot = [view.model_dump() for view in poller.get_snapshot()]

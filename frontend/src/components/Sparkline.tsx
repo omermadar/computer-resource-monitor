@@ -5,6 +5,7 @@ interface SparklineProps {
   height?: number;
 }
 
+/** Lightweight SVG rolling time-series sparkline with an optional dashed threshold line. */
 export function Sparkline({
   values,
   color = "#3b82f6",

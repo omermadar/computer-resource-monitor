@@ -5,6 +5,7 @@ import { ComputerDetailPage } from "./pages/ComputerDetailPage";
 import { EventHistoryPage } from "./pages/EventHistoryPage";
 import { OverviewPage } from "./pages/OverviewPage";
 
+/** Root dashboard shell with top navigation, WebSocket stream badge, and client routes. */
 export function App() {
   const { computers, history, wsConnected, loading, refresh } = useLiveMetrics();
 

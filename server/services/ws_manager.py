@@ -18,14 +18,17 @@ class ConnectionManager:
         return len(self._connections)
 
     async def connect(self, websocket: WebSocket, initial_payload: dict[str, Any]) -> None:
+        """Accept a dashboard WebSocket and immediately push the full computer snapshot."""
         await websocket.accept()
         self._connections.add(websocket)
         await websocket.send_json(initial_payload)
 
     def disconnect(self, websocket: WebSocket) -> None:
+        """Remove a closed dashboard WebSocket client."""
         self._connections.discard(websocket)
 
     async def broadcast(self, payload: dict[str, Any]) -> None:
+        """Fan out a live frame to all connected clients, pruning broken sockets."""
         if not self._connections:
             return
         stale: list[WebSocket] = []

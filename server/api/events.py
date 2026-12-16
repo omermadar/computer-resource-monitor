@@ -21,6 +21,7 @@ def list_events(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> EventListResponse:
+    """Query persisted anomaly episodes filtered by computer, process, type, status, or ISO time window."""
     total, items = request.app.state.repo.list_events(
         computer_id=computer_id,
         process_name=process_name,

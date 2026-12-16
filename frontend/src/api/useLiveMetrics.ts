@@ -9,6 +9,7 @@ export interface SparkPoint {
 
 const MAX_HISTORY_POINTS = 60;
 
+/** Auto-reconnecting WebSocket hook maintaining live computer telemetry and rolling sparklines. */
 export function useLiveMetrics() {
   const [computers, setComputers] = useState<ComputerView[]>([]);
   const [history, setHistory] = useState<Record<number, SparkPoint[]>>({});

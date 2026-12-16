@@ -77,6 +77,7 @@ class Database:
         self._conn: sqlite3.Connection | None = None
 
     def initialize(self) -> None:
+        """Open SQLite in WAL mode, enable foreign keys, and apply idempotent schema DDL."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
@@ -88,6 +89,7 @@ class Database:
         self._conn = conn
 
     def close(self) -> None:
+        """Close the active SQLite connection safely."""
         with self._lock:
             if self._conn is not None:
                 self._conn.close()
@@ -95,6 +97,7 @@ class Database:
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
+        """Yield the serialized connection inside a committed/rolled-back transaction."""
         if self._conn is None:
             raise RuntimeError("Database is not initialized")
         with self._lock:

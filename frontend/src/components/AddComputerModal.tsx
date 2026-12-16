@@ -8,6 +8,7 @@ interface AddComputerModalProps {
   onCreated: (computer: ComputerView) => void;
 }
 
+/** Modal form for registering a new monitored host (Name, Agent IP:port, and default thresholds). */
 export function AddComputerModal({ onClose, onCreated }: AddComputerModalProps) {
   const [name, setName] = useState("");
   const [host, setHost] = useState("127.0.0.1");

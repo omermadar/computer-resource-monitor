@@ -9,6 +9,8 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
+    """Runtime settings parsed from environment variables with safe local defaults."""
+
     db_path: Path
     poll_failure_threshold: int
     http_connect_timeout: float

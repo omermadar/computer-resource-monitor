@@ -1,4 +1,4 @@
-"""Pydantic schemas for the Monitoring Agent HTTP API."""
+"""Pydantic schemas for the Monitoring Agent HTTP API (Task-Manager CPU scale 0-100%)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 
 class HealthResponse(BaseModel):
+    """Liveness and host identity response for GET /health."""
+
     status: str = "ok"
     os_type: str
     hostname: str
@@ -14,6 +16,8 @@ class HealthResponse(BaseModel):
 
 
 class SystemInfoResponse(BaseModel):
+    """Static hardware/OS metadata discovered on first Server connect."""
+
     hostname: str
     os_type: str
     os_version: str
@@ -22,6 +26,8 @@ class SystemInfoResponse(BaseModel):
 
 
 class ProcessSample(BaseModel):
+    """Single OS process sample normalized to total host capacity."""
+
     pid: int
     name: str
     exe: str = ""
@@ -32,6 +38,8 @@ class ProcessSample(BaseModel):
 
 
 class ProcessSummary(BaseModel):
+    """Process list entry grouped by name for the Dashboard process picker."""
+
     name: str
     exe: str = ""
     instance_count: int
@@ -40,6 +48,8 @@ class ProcessSummary(BaseModel):
 
 
 class MetricsResponse(BaseModel):
+    """Full point-in-time host snapshot returned by GET /metrics."""
+
     timestamp: datetime
     hostname: str
     os_type: str

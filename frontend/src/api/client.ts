@@ -1,3 +1,5 @@
+/** Typed REST client for Central Server computer, process, and event endpoints. */
+
 import type {
   AvailableProcess,
   ComputerCreatePayload,

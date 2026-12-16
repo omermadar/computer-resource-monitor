@@ -30,11 +30,13 @@ class AnomalyDetector:
         self._active: dict[tuple[int, str], ActiveAnomaly] = {}
 
     def load_active_episodes(self) -> None:
+        """Hydrate in-memory active episodes from SQLite so restarts never duplicate alerts."""
         self._active.clear()
         for computer_id, anomaly in self.repo.load_active_episodes():
             self._active[(computer_id, anomaly.metric_key)] = anomaly
 
     def get_active_for_computer(self, computer_id: int) -> list[ActiveAnomaly]:
+        """Return currently open anomalies for a computer sorted by start time."""
         items = [
             anom for (cid, _), anom in self._active.items() if cid == computer_id
         ]
@@ -48,6 +50,7 @@ class AnomalyDetector:
         processes: list[MonitoredProcessView],
         now_iso: str | None = None,
     ) -> list[ActiveAnomaly]:
+        """Evaluate all thresholds for a poll sample and persist edge-triggered episode transitions."""
         now = now_iso or utc_now_iso()
         checks = self._build_checks(computer, metrics, processes)
         seen_keys: set[str] = set()

@@ -22,11 +22,13 @@ router = APIRouter(prefix="/api/computers", tags=["computers"])
 
 @router.get("", response_model=list[ComputerView])
 def list_computers(request: Request) -> list[ComputerView]:
+    """Return all configured computers with their latest live telemetry and active anomalies."""
     return request.app.state.poller.get_snapshot()
 
 
 @router.post("", response_model=ComputerView, status_code=status.HTTP_201_CREATED)
 async def create_computer(payload: ComputerCreate, request: Request) -> ComputerView:
+    """Register a new monitored host, start its polling loop, and run an immediate first poll."""
     repo = request.app.state.repo
     poller = request.app.state.poller
     try:

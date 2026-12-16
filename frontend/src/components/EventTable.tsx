@@ -14,6 +14,7 @@ function formatTime(iso: string | null): string {
   return new Date(iso).toLocaleString();
 }
 
+/** Reusable anomaly episode table for both Event History and Computer Details views. */
 export function EventTable({
   events,
   showComputerColumn = true,

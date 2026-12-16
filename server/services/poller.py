@@ -57,6 +57,7 @@ class PollerService:
         self._running = False
 
     async def start(self) -> None:
+        """Create the shared async HTTP client and launch one polling task per computer."""
         if self._running:
             return
         self._running = True

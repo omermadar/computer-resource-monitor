@@ -1,3 +1,5 @@
+/** Shared TypeScript interfaces mirroring Central Server REST and WebSocket payloads. */
+
 export type AnomalyType =
   | "total_cpu"
   | "core_cpu"

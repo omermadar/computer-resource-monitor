@@ -33,6 +33,7 @@ function parseOptionalNumber(raw: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+/** Per-computer telemetry page: overall/per-core CPU, RAM, expandable process PIDs, thresholds, and scoped events. */
 export function ComputerDetailPage({
   computers,
   history,

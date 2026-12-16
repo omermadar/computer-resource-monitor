@@ -9,6 +9,7 @@ interface AddProcessModalProps {
   onAdded: (proc: MonitoredProcessView) => void;
 }
 
+/** Modal to add a monitored process via the live Agent process picker or manual name/executable rule. */
 export function AddProcessModal({
   computerId,
   onClose,

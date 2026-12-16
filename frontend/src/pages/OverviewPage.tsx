@@ -12,6 +12,7 @@ interface OverviewPageProps {
   onRefresh: () => void;
 }
 
+/** Overview dashboard displaying fleet KPIs, connection status, CPU/RAM bars, and active anomalies. */
 export function OverviewPage({
   computers,
   loading,
