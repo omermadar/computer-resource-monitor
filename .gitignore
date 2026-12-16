@@ -18,3 +18,5 @@ server/.venv/
 frontend/node_modules/
 frontend/dist/
 *.zip
+*.mov
+*.mp4

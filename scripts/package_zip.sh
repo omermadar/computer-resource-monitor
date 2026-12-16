@@ -37,7 +37,7 @@ with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_DIRS)
         for fname in sorted(filenames):
-            if fname in EXCLUDED_FILES or fname.endswith((".pyc", ".zip", ".db", ".db-wal", ".db-shm")):
+            if fname in EXCLUDED_FILES or fname.endswith((".pyc", ".zip", ".db", ".db-wal", ".db-shm", ".mov", ".mp4")):
                 continue
             full_path = Path(dirpath) / fname
             rel_path = full_path.relative_to(root)
