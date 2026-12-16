@@ -57,6 +57,8 @@ export function ComputerDetailPage({
   const [showAddProc, setShowAddProc] = useState(false);
   const [events, setEvents] = useState<AnomalyEvent[]>([]);
   const [savingMsg, setSavingMsg] = useState<string | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [savedKey, setSavedKey] = useState<string | null>(null);
 
   const loadScopedEvents = useCallback(async () => {
     if (!Number.isFinite(computerId)) return;
@@ -114,48 +116,75 @@ export function ComputerDetailPage({
     );
   }
 
-  const flashSaved = (msg = "Saved") => {
+  const flashSaved = (msg = "Saved", key?: string) => {
     setSavingMsg(msg);
     window.setTimeout(() => setSavingMsg(null), 1800);
-  };
-
-  const handleSaveSystemThresholds = async () => {
-    await api.updateComputer(computer.id, {
-      total_cpu_threshold: parseOptionalNumber(cpuThreshInput),
-      ram_threshold_percent: parseOptionalNumber(ramThreshInput),
-    });
-    onRefresh();
-    flashSaved("Thresholds saved");
-  };
-
-  const handleSaveCoreThresholds = async (override?: (number | null)[]) => {
-    const payload = override ?? coreInputs.map(parseOptionalNumber);
-    await api.updateComputer(computer.id, { core_thresholds: payload });
-    if (override) {
-      setCoreInputs(override.map((v) => (v === null ? "" : String(v))));
+    if (key) {
+      setSavedKey(key);
+      window.setTimeout(() => setSavedKey((curr) => (curr === key ? null : curr)), 1800);
     }
-    onRefresh();
-    flashSaved("Per-core thresholds updated");
   };
 
-  const handleApplyAllCores = async () => {
+  const runSave = async (key: string, action: () => Promise<void>, msg: string) => {
+    setSavingKey(key);
+    try {
+      await action();
+      onRefresh();
+      await loadScopedEvents();
+      flashSaved(msg, key);
+    } finally {
+      setSavingKey((curr) => (curr === key ? null : curr));
+    }
+  };
+
+  const handleSaveSystemThresholds = (key: string) =>
+    runSave(
+      key,
+      async () => {
+        await api.updateComputer(computer.id, {
+          total_cpu_threshold: parseOptionalNumber(cpuThreshInput),
+          ram_threshold_percent: parseOptionalNumber(ramThreshInput),
+        });
+      },
+      "Thresholds saved"
+    );
+
+  const handleSaveCoreThresholds = (override?: (number | null)[], key = "cores") =>
+    runSave(
+      key,
+      async () => {
+        await api.updateComputer(computer.id, {
+          core_thresholds: override ?? coreInputs.map(parseOptionalNumber),
+        });
+        if (override) {
+          setCoreInputs(override.map((v) => (v === null ? "" : String(v))));
+        }
+      },
+      "Per-core thresholds updated"
+    );
+
+  const handleApplyAllCores = () => {
     const count =
       computer.live_metrics?.cpu_per_core.length ??
       computer.logical_cpu_count ??
       coreInputs.length;
     const val = parseOptionalNumber(applyAllCore);
-    await handleSaveCoreThresholds(Array.from({ length: count }, () => val));
+    return handleSaveCoreThresholds(Array.from({ length: count }, () => val), "apply-all");
   };
 
-  const handleSaveProcessThresholds = async (proc: MonitoredProcessView) => {
+  const handleSaveProcessThresholds = (proc: MonitoredProcessView) => {
     const draft = procDrafts[proc.id];
     if (!draft) return;
-    await api.updateMonitoredProcess(computer.id, proc.id, {
-      cpu_threshold_percent: parseOptionalNumber(draft.cpu),
-      ram_threshold_mb: parseOptionalNumber(draft.ram),
-    });
-    onRefresh();
-    flashSaved(`Updated ${proc.display_label}`);
+    return runSave(
+      `proc-${proc.id}`,
+      async () => {
+        await api.updateMonitoredProcess(computer.id, proc.id, {
+          cpu_threshold_percent: parseOptionalNumber(draft.cpu),
+          ram_threshold_mb: parseOptionalNumber(draft.ram),
+        });
+      },
+      `Updated ${proc.display_label}`
+    );
   };
 
   const handleDeleteProcess = async (procId: number) => {
@@ -279,8 +308,16 @@ export function ComputerDetailPage({
                 placeholder="Off"
               />
               <span className="text-muted" style={{ fontSize: 12 }}>%</span>
-              <button className="btn btn-sm" onClick={handleSaveSystemThresholds}>
-                Save
+              <button
+                className={`btn btn-sm ${savedKey === "sys-cpu" ? "btn-saved" : ""}`}
+                disabled={savingKey === "sys-cpu"}
+                onClick={() => handleSaveSystemThresholds("sys-cpu")}
+              >
+                {savingKey === "sys-cpu"
+                  ? "Saving..."
+                  : savedKey === "sys-cpu"
+                    ? "Saved ✓"
+                    : "Save"}
               </button>
             </div>
           </div>
@@ -323,8 +360,16 @@ export function ComputerDetailPage({
                 placeholder="Off"
               />
               <span className="text-muted" style={{ fontSize: 12 }}>%</span>
-              <button className="btn btn-sm" onClick={handleSaveSystemThresholds}>
-                Save
+              <button
+                className={`btn btn-sm ${savedKey === "sys-ram" ? "btn-saved" : ""}`}
+                disabled={savingKey === "sys-ram"}
+                onClick={() => handleSaveSystemThresholds("sys-ram")}
+              >
+                {savingKey === "sys-ram"
+                  ? "Saving..."
+                  : savedKey === "sys-ram"
+                    ? "Saved ✓"
+                    : "Save"}
               </button>
             </div>
           </div>
@@ -358,11 +403,27 @@ export function ComputerDetailPage({
               value={applyAllCore}
               onChange={(e) => setApplyAllCore(e.target.value)}
             />
-            <button className="btn btn-sm" onClick={handleApplyAllCores}>
-              Apply to all
+            <button
+              className={`btn btn-sm ${savedKey === "apply-all" ? "btn-saved" : ""}`}
+              disabled={savingKey === "apply-all"}
+              onClick={handleApplyAllCores}
+            >
+              {savingKey === "apply-all"
+                ? "Applying..."
+                : savedKey === "apply-all"
+                  ? "Applied ✓"
+                  : "Apply to all"}
             </button>
-            <button className="btn btn-primary btn-sm" onClick={() => handleSaveCoreThresholds()}>
-              Save Core Limits
+            <button
+              className={`btn btn-primary btn-sm ${savedKey === "cores" ? "btn-saved" : ""}`}
+              disabled={savingKey === "cores"}
+              onClick={() => handleSaveCoreThresholds()}
+            >
+              {savingKey === "cores"
+                ? "Saving..."
+                : savedKey === "cores"
+                  ? "Saved ✓"
+                  : "Save Core Limits"}
             </button>
           </div>
         </div>
@@ -557,10 +618,15 @@ export function ComputerDetailPage({
                         <td>
                           <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                             <button
-                              className="btn btn-sm"
+                              className={`btn btn-sm ${savedKey === `proc-${proc.id}` ? "btn-saved" : ""}`}
+                              disabled={savingKey === `proc-${proc.id}`}
                               onClick={() => handleSaveProcessThresholds(proc)}
                             >
-                              Save
+                              {savingKey === `proc-${proc.id}`
+                                ? "Saving..."
+                                : savedKey === `proc-${proc.id}`
+                                  ? "Saved ✓"
+                                  : "Save"}
                             </button>
                             <button
                               className="btn btn-danger btn-sm"
