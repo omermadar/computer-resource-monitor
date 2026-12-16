@@ -9,3 +9,11 @@ dist/
 build/
 *.o
 *.out
+data/
+*.db
+*.db-wal
+*.db-shm
+agent/.venv/
+server/.venv/
+frontend/node_modules/
+frontend/dist/
