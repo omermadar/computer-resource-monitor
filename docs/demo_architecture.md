@@ -55,10 +55,11 @@ Rafael-Home-Test/
 ├── server/                 # Central FastAPI server, Poller, AnomalyDetector, SQLite repo
 ├── frontend/               # React + TypeScript (Vite) dashboard
 ├── scripts/
+│   ├── install.sh          # One-command native .venv + npm install setup
 │   ├── dev.sh              # Start local full stack in 1 command
 │   └── stress.py           # Controlled CPU/RAM load generator for live anomaly demo
 ├── data/                   # SQLite DB file (gitignored, created automatically)
-├── docker-compose.yml      # Optional 1-command Linux Agent(s) + Server + UI stack
+├── docker-compose.yml      # Optional 2 Linux Agent containers (linux-node-1, linux-node-2)
 └── docs/                   # Module, Class, Sequence diagrams & demo guide
 ```
 
